@@ -6,7 +6,7 @@ import { saveAndTell } from "./bulk";
 import { getSettings, logActivity, prisma } from "./db";
 import { dealBreakdown } from "./money";
 import { buildSchedule } from "./schedule";
-import { localDateKey, localTime } from "./time";
+import { formatDate, localDateKey, localTime, zonedToUtc } from "./time";
 
 // Editing one booking and copying the changes to the venue's other bookings, e.g. new parking notes or a
 // later start for every upcoming Wednesday at The Swan. Only what was changed in that save is copied, and
@@ -118,9 +118,13 @@ type Source = Pick<Booking, "id" | "agencyId" | "venueId" | "arriveBy" | "setSta
 /** A gig's start time on the clock, in its own time zone, e.g. "17:00": what makes it the same slot. */
 const startClock = (b: { setStart: Date; timezone: string }) => localTime(b.setStart, b.timezone);
 
+/** The start of the edited booking's own day (local midnight): changes reach bookings from that date onwards. */
+const fromDayOf = (b: Pick<Booking, "arriveBy" | "timezone">) => zonedToUtc(localDateKey(b.arriveBy, b.timezone), "00:00", b.timezone);
+
 /**
- * The venue's other bookings a change would reach: upcoming (not started yet), not archived, cancelled
- * or settled, and for WEEKDAY only those on the same day of the week as this one.
+ * The venue's other bookings a change would reach: from the edited booking's date onwards (editing the
+ * 1 February gig never touches January's) and not started yet, not archived, cancelled or settled, and for
+ * WEEKDAY only those on the same day of the week as this one.
  */
 export async function venueTargets(source: Source, scope: VenueScope, now = new Date()) {
   if (scope === "ONE" || !source.venueId) return [];
@@ -132,6 +136,7 @@ export async function venueTargets(source: Source, scope: VenueScope, now = new 
       archivedAt: null,
       status: { notIn: ["CANCELLED", "SETTLED"] },
       setStart: { gt: now },
+      arriveBy: { gte: fromDayOf(source) },
     },
     include: { venue: { select: { name: true } }, _count: { select: { payments: true } } },
     orderBy: { arriveBy: "asc" },
@@ -156,6 +161,8 @@ export async function venueScopeCounts(source: Source, now = new Date()) {
     weekdaySlot: all.filter((b) => weekdayOf(b) === day && startClock(b) === start).length,
     weekdayName: WEEKDAY_NAMES[day],
     startTime: start,
+    /** The edited booking's date, e.g. "Mon, 1 Feb 2027": nothing before it changes. */
+    fromDate: formatDate(source.arriveBy, source.timezone),
   };
 }
 

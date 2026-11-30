@@ -42,14 +42,14 @@ test("edit one booking and copy the new start time and travel to the venue's oth
   await hydrated(save);
   const panel = page.getByRole("region", { name: `Also change other bookings at ${venue.name}` });
   await expect(panel.getByRole("radio", { name: /Only this booking/ })).toBeChecked();
-  await expect(panel.getByText(`All upcoming bookings at ${venue.name}`).locator("..")).toContainText("3 more bookings");
-  await expect(panel.getByText("All upcoming Wednesdays, any time").locator("..")).toContainText("2 more bookings");
+  await expect(panel.getByText(`All bookings at ${venue.name}`).locator("..")).toContainText("3 more from");
+  await expect(panel.getByText("All Wednesdays, any time").locator("..")).toContainText("2 more from");
 
   // The quick New booking pop-up is in the page too, so look only inside this form.
   const form = page.locator("form").filter({ has: save });
   await form.getByLabel("Start", { exact: true }).fill("21:15");
   await form.getByLabel("Travel", { exact: true }).fill("Park in the yard behind the pub");
-  await panel.getByRole("radio", { name: /All upcoming Wednesdays, any time/ }).check();
+  await panel.getByRole("radio", { name: /All Wednesdays, any time/ }).check();
   await save.click();
 
   // Asked first, with the count and what changes.

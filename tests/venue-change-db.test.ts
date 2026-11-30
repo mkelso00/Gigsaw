@@ -249,7 +249,15 @@ describeDb("copying a booking's changes to the venue's other bookings (database)
       }),
     ]);
 
-    expect(await vc.venueScopeCounts(source)).toEqual({ all: 3, weekday: 2, slot: 3, weekdaySlot: 2, weekdayName: "Wednesday", startTime: "20:00" });
+    expect(await vc.venueScopeCounts(source)).toEqual({
+      all: 3,
+      weekday: 2,
+      slot: 3,
+      weekdaySlot: 2,
+      weekdayName: "Wednesday",
+      startTime: "20:00",
+      fromDate: expect.stringContaining(String(Number(wedGmt.slice(8)))),
+    });
     expect((await vc.venueTargets(source, "ALL")).map((b) => b.id).sort()).toEqual([wed.id, wed2.id, thu.id].sort());
     expect((await vc.venueTargets(source, "WEEKDAY")).map((b) => b.id).sort()).toEqual([wed.id, wed2.id].sort());
 
@@ -265,6 +273,30 @@ describeDb("copying a booking's changes to the venue's other bookings (database)
     }
     // Calendars follow for each changed booking, and only those.
     expect(sent.syncs.sort()).toEqual([wed.id, wed2.id].sort());
+  });
+
+  it("changes only bookings from the edited booking's date onwards, never the ones before it", async () => {
+    // Its own venue, so the other tests' gigs don't count here.
+    const hall = await prisma.venue.create({ data: { agencyId: t.agency.id, name: "Feb Hall", timezone: TZ } });
+    const at = (date: string, times?: { arrive: string; setStart: string; setEnd: string }) => gig(date, { venueId: hall.id }, times);
+    const before1 = await at(wedGmt); // earlier, but still to come
+    const before2 = await at(wedBst);
+    const source = await at(wedBst2);
+    const sameDayEarlier = await at(wedBst2, { arrive: "16:30", setStart: "17:00", setEnd: "19:00" });
+    const after = await at(key(new Date(sunday.getTime() + 17 * DAY)));
+
+    const reached = (await vc.venueTargets(source, "ALL")).map((b) => b.id).sort();
+    expect(reached).toEqual([sameDayEarlier.id, after.id].sort());
+    expect(await vc.venueScopeCounts(source)).toMatchObject({ all: 2 });
+
+    const { res } = await save(source, { fee: "300.00", setStartTime: "20:30", setEndTime: "22:30" }, "ALL");
+    expect(res).toBeTruthy();
+    for (const b of [before1, before2]) {
+      const now = await reload(b.id);
+      expect(now.feeMinor).toBe(20000);
+      expect(clock(now.setStart)).toBe("20:00");
+    }
+    expect((await reload(after.id)).feeMinor).toBe(30000);
   });
 
   it("sets times as clock times on each booking's own date, across the change to British Summer Time", async () => {
