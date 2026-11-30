@@ -66,7 +66,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       orderBy: { setStart: when === "past" ? "desc" : "asc" },
       take: 300,
     }),
-    prisma.artist.findMany({ where: { agencyId: user.agencyId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.artist.findMany({ where: { agencyId: user.agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     getSettings(user.agencyId),
     prisma.booking.count({ where: { agencyId: user.agencyId, archivedAt: { not: null } } }),
     prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "NEW" } }),

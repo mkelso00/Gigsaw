@@ -25,7 +25,7 @@ export default async function EditProposalPage({ params }: { params: Promise<{ i
   const [q, settings, acts, venues, contractTypes, notes] = await Promise.all([
     prisma.quote.findFirst({ where: { id, agencyId: user.agencyId }, include: { lines: { orderBy: { sort: "asc" } }, contact: { select: { name: true } } } }),
     getSettings(user.agencyId),
-    prisma.artist.findMany({ where: { agencyId: user.agencyId }, orderBy: { name: "asc" }, select: { id: true, name: true, genre: true } }),
+    prisma.artist.findMany({ where: { agencyId: user.agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, genre: true } }),
     prisma.venue.findMany({ where: { agencyId: user.agencyId }, orderBy: VENUE_ORDER, select: { id: true, name: true, city: true } }),
     contractTemplatesFor(user.agencyId),
     pickerNotes(user.agencyId),

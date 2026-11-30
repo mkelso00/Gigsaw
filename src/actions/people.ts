@@ -10,6 +10,7 @@ import { FormError, handleForm, required, str, type FormState } from "@/lib/form
 import { personName } from "@/lib/person-name";
 import { wouldLoop } from "@/lib/people";
 import { joinLoginToPerson } from "@/lib/act-person-link";
+import { removeAct, soloActsOf } from "@/lib/act-remove";
 
 // People, following Overture: a person has a company (a venue, or another company such as a
 // promoter or management firm) and can be in any number of acts, each with a job title.
@@ -60,7 +61,7 @@ async function resolveActs(user: AgencyUser, form: FormData) {
   for (let i = 0; i < MAX_ACT_ROWS; i++) {
     const name = str(form, `act_${i}`);
     if (!name) continue;
-    let act = await prisma.artist.findFirst({ where: { agencyId: user.agencyId, name: same(name) }, select: { id: true } });
+    let act = await prisma.artist.findFirst({ where: { agencyId: user.agencyId, archivedAt: null, name: same(name) }, select: { id: true } });
     if (!act) {
       act = await prisma.artist.create({ data: { agencyId: user.agencyId, name }, select: { id: true } });
       await logActivity(user, "ARTIST", act.id, "added act", name);
@@ -136,16 +137,37 @@ export async function updatePerson(personId: string, _: FormState, form: FormDat
   });
 }
 
-export async function deletePerson(personId: string) {
+/**
+ * Delete a person, with their app login. Ticked (the default): their solo acts (acts they're the only one in) go
+ * too, so they don't linger in the booking pickers: deleted, or archived when they have past bookings
+ * (src/lib/act-remove.ts). Nothing is deleted while one of those acts still has gigs to come.
+ */
+export async function deletePerson(personId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireStaff();
-  const p = await prisma.person.findFirst({ where: { id: personId, agencyId: user.agencyId } });
-  if (p) {
-    // Their app login goes too; their acts and bookings stay. Its connected calendar is emptied first.
+  const res = await handleForm(async () => {
+    const p = await prisma.person.findFirst({ where: { id: personId, agencyId: user.agencyId } });
+    if (!p) return;
+    const solo = form.get("removeActs") ? await soloActsOf(user.agencyId, personId) : [];
+    const now = new Date();
+    for (const a of solo) {
+      const upcoming = await prisma.booking.count({ where: { artistId: a.id, setStart: { gte: now }, status: { not: "CANCELLED" }, archivedAt: null } });
+      if (upcoming)
+        throw new FormError(
+          `${a.name} has ${upcoming} upcoming booking${upcoming === 1 ? "" : "s"}. Cancel ${upcoming === 1 ? "it" : "them"} or give ${upcoming === 1 ? "it" : "them"} another act first, or untick "Also remove their solo acts".`,
+        );
+    }
+    // Their app login goes too. Its connected calendar is emptied first.
     await removeCalendarsOfLogins({ personId, role: "ARTIST", agencyId: user.agencyId });
     await prisma.user.deleteMany({ where: { personId, role: "ARTIST", agencyId: user.agencyId } });
     await prisma.person.delete({ where: { id: personId } });
     await logActivity(user, "PERSON", personId, "deleted person", personName(p));
-  }
+    for (const a of solo) {
+      const r = await removeAct(user.agencyId, a.id, now);
+      if (r && r.done !== "KEPT") await logActivity(user, "ARTIST", a.id, r.done === "DELETED" ? "deleted artist" : "removed artist", r.name);
+    }
+  });
+  if (res?.error) return res;
+  revalidatePath("/", "layout");
   redirect("/people");
 }
 
@@ -230,7 +252,7 @@ export async function addActPart(parentId: string, _: FormState, form: FormData)
     if (!parent) throw new FormError("Act not found");
     // Members are picked from existing acts only; new acts are added under Acts first.
     const name = required(form, "act", "Act");
-    const child = await prisma.artist.findFirst({ where: { agencyId: user.agencyId, name: same(name) }, select: { id: true, name: true } });
+    const child = await prisma.artist.findFirst({ where: { agencyId: user.agencyId, archivedAt: null, name: same(name) }, select: { id: true, name: true } });
     if (!child) throw new FormError(`There's no act called “${name}”. Pick one from the list, or add it under Acts first.`);
     if (await wouldLoop(parentId, child.id)) throw new FormError(`${child.name} can't go inside ${parent.name}: ${parent.name} is already part of it.`);
     const role = str(form, "role");

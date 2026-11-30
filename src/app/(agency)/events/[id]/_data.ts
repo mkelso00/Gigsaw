@@ -15,7 +15,7 @@ export async function loadEventPage(agencyId: string, id: string) {
     prisma.event.findFirst({ where: { id, agencyId }, include: eventInclude }),
     getSettings(agencyId),
     eventFormOptions(agencyId),
-    prisma.artist.findMany({ where: { agencyId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.artist.findMany({ where: { agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.eventTask.findMany({ where: { eventId: id, event: { agencyId } }, orderBy: [{ sort: "asc" }, { dueDate: "asc" }] }),
     eventMessageLog([id]),
     prisma.payLink.findMany({ where: { eventId: id, agencyId } }),

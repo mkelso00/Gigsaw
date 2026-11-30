@@ -13,12 +13,10 @@ export const metadata: Metadata = { title: "Edit booking" };
 export default async function EditBookingPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireStaff();
   const { id } = await params;
-  const [booking, settings, options] = await Promise.all([
-    prisma.booking.findFirst({ where: { id, agencyId: user.agencyId }, include: { venue: { select: { id: true, name: true } } } }),
-    getSettings(user.agencyId),
-    bookingFormOptions(user.agencyId),
-  ]);
+  const booking = await prisma.booking.findFirst({ where: { id, agencyId: user.agencyId }, include: { venue: { select: { id: true, name: true } } } });
   if (!booking) notFound();
+  // Its own act stays in the list even if it has since been removed, so saving never takes it off.
+  const [settings, options] = await Promise.all([getSettings(user.agencyId), bookingFormOptions(user.agencyId, booking.artistId)]);
   // "Who pays" lists companies and customers; a booking paid by someone else (e.g. a venue manager) keeps them.
   const payer =
     booking.promoterId && !options.promoters.some((p) => p.id === booking.promoterId)

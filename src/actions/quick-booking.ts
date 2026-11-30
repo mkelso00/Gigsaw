@@ -29,7 +29,7 @@ export async function loadQuickBookingLists(): Promise<QuickBookingLists> {
   const settings = await getSettings(user.agencyId);
   const pick = { where: { agencyId: user.agencyId }, orderBy: { name: "asc" as const } };
   const [acts, venues, contacts, away, notes] = await Promise.all([
-    prisma.artist.findMany({ ...pick, select: { id: true, name: true } }),
+    prisma.artist.findMany({ where: { ...pick.where, archivedAt: null }, orderBy: pick.orderBy, select: { id: true, name: true } }),
     prisma.venue.findMany({ where: pick.where, orderBy: VENUE_ORDER, select: { id: true, name: true, city: true } }),
     prisma.contact.findMany({ ...pick, select: { id: true, name: true, company: true } }),
     awayBetween(user.agencyId, localDateKey(new Date(), settings.defaultTimezone), "9999-12-31"),

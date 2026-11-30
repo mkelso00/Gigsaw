@@ -48,7 +48,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     prisma.booking.findMany({ where: { ...gigWhere, setStart: { gte: since } }, include: gigInclude, orderBy: { setStart: "asc" }, take: 250 }),
     prisma.booking.findMany({ where: { ...gigWhere, setStart: { lt: since } }, include: gigInclude, orderBy: { setStart: "desc" }, take: 100 }),
     prisma.artist.findMany({
-      where: { agencyId: user.agencyId, OR: [{ name: contains }, { email: contains }, { phone: contains }] },
+      where: { agencyId: user.agencyId, archivedAt: null, OR: [{ name: contains }, { email: contains }, { phone: contains }] },
       take: 8,
       select: { id: true, name: true, colour: true, phone: true },
     }),

@@ -38,7 +38,7 @@ export default async function AvailabilityRequestPage({ params, searchParams }: 
     actHintsOn(user.agencyId, r.date, r.timezone),
     open
       ? prisma.artist.findMany({
-          where: { agencyId: user.agencyId, id: { notIn: [...asked] } },
+          where: { agencyId: user.agencyId, archivedAt: null, id: { notIn: [...asked] } },
           orderBy: { name: "asc" },
           select: { id: true, name: true, actType: true, town: true },
         })

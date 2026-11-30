@@ -84,7 +84,7 @@ export async function globalSearch(agencyId: string, raw: string, opts: { isOwne
       },
     }),
     prisma.artist.findMany({
-      where: { agencyId, OR: [{ name: contains }, { email: contains }, { phone: contains }, { genre: contains }] },
+      where: { agencyId, archivedAt: null, OR: [{ name: contains }, { email: contains }, { phone: contains }, { genre: contains }] },
       take: 4,
       orderBy: { name: "asc" },
       select: { id: true, name: true, genre: true, phone: true, colour: true },

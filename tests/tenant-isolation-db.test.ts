@@ -143,7 +143,7 @@ describeDb("tenant isolation (database)", () => {
     const people = await import("@/actions/people");
     expect(await people.updatePerson(b.person, empty, form({ firstName: "Taken over" }))).toEqual({ error: "Person not found" });
     expect(await people.setPersonLogin(b.person, empty, form({ email: "x@gigsaw.invalid", password: "password123" }))).toEqual({ error: "Person not found" });
-    await people.deletePerson(b.person);
+    await people.deletePerson(b.person, empty, form({ removeActs: "on" }));
   });
 
   it("refuses another agency's weddings and events", async () => {

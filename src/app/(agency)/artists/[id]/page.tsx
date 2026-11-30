@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { resetCalendarToken, setArtistLogin } from "@/actions/crm";
+import { resetCalendarToken, restoreArtist, setArtistLogin } from "@/actions/crm";
 import { addActMember, addActPart, removeActMember, removeActPart } from "@/actions/people";
 import { arrivalDetail } from "@/components/arrival-panel";
 import { ActInvoicesCard } from "@/components/act-invoices-card";
@@ -86,7 +86,7 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
     }),
     getSettings(user.agencyId),
     prisma.person.findMany({ where: { agencyId: user.agencyId }, select: { firstName: true, surname: true, alias: true } }),
-    prisma.artist.findMany({ where: { agencyId: user.agencyId }, orderBy: { name: "asc" }, select: { name: true } }),
+    prisma.artist.findMany({ where: { agencyId: user.agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { name: true } }),
   ]);
   const actNames = actRows.map((a) => a.name);
   const people = [...new Set(peopleRows.map(personName))].sort();
@@ -124,6 +124,14 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
   const isAdmin = user.role === "ADMIN";
   return (
     <div>
+      {artist.archivedAt && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>Removed on {formatDate(artist.archivedAt, settings.defaultTimezone)}: not offered when booking. Past bookings keep its name.</span>
+          <ServerForm action={restoreArtist.bind(null, artist.id)}>
+            <button className="btn btn-sm">Bring back</button>
+          </ServerForm>
+        </div>
+      )}
       {/* Signed up to the act app yet (src/lib/act-signup.ts). */}
       <PageHeader
         title={
@@ -142,9 +150,11 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
             <Link href={`/artists/${artist.id}/edit`} className="btn">
               Edit
             </Link>
-            <Link href={`/bookings/new?artistId=${artist.id}`} className="btn btn-primary">
-              New booking
-            </Link>
+            {!artist.archivedAt && (
+              <Link href={`/bookings/new?artistId=${artist.id}`} className="btn btn-primary">
+                New booking
+              </Link>
+            )}
           </>
         }
       />

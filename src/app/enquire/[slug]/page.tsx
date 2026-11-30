@@ -114,7 +114,7 @@ export default async function EnquirePage({
   const [secret, acts] = await Promise.all([
     enquirySecret(),
     on.acts
-      ? prisma.artist.findMany({ where: { agencyId: settings.agencyId, demo: false }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 300 })
+      ? prisma.artist.findMany({ where: { agencyId: settings.agencyId, demo: false, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 300 })
       : [],
   ]);
   const today = localDateKey(new Date(), settings.defaultTimezone);

@@ -19,17 +19,20 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number][0];
 
-export default async function ArtistsPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; show?: string }> }) {
+export default async function ArtistsPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; show?: string; removed?: string }> }) {
   const user = await requireStaff();
   const sp = await searchParams;
   const view: View = VIEWS.some(([v]) => v === sp.view) ? (sp.view as View) : "list";
   const settings = await getSettings(user.agencyId);
   const now = new Date();
   const contains = sp.q ? { contains: sp.q, mode: "insensitive" as const } : null;
-  const [all, stats, newActs] = await Promise.all([
+  // Removed acts (src/lib/act-remove.ts) are kept out of the list, with their own view to bring one back.
+  const removedView = sp.removed === "1";
+  const [all, stats, newActs, removedCount] = await Promise.all([
     prisma.artist.findMany({
       where: {
         agencyId: user.agencyId,
+        archivedAt: removedView ? { not: null } : null,
         ...(contains
           ? {
               OR: [
@@ -54,6 +57,7 @@ export default async function ArtistsPage({ searchParams }: { searchParams: Prom
     }),
     punctualityByArtist(settings, new Date(now.getTime() - 365 * 86_400_000)),
     prisma.actApplication.count({ where: { agencyId: user.agencyId, status: "NEW" } }),
+    prisma.artist.count({ where: { agencyId: user.agencyId, archivedAt: { not: null } } }),
   ]);
   // "Details missing": no bank details or address yet from whoever the act's invoices go to (src/lib/payee.ts).
   // "No lead chosen": a band of two or more people with nobody chosen to get its invoices.
@@ -125,7 +129,11 @@ export default async function ArtistsPage({ searchParams }: { searchParams: Prom
     <div>
       <PageHeader
         title="Acts"
-        subtitle="Your roster: solo singers, duos and bands. A band can be made up of other acts."
+        subtitle={
+          removedView
+            ? "Removed acts: not offered when booking. Their past bookings keep their names. Open one to bring it back."
+            : "Your roster: solo singers, duos and bands. A band can be made up of other acts."
+        }
         actions={
           <>
             {newActs > 0 && (
@@ -138,6 +146,9 @@ export default async function ArtistsPage({ searchParams }: { searchParams: Prom
               <Link href="/availability/new">Ask who&apos;s free</Link>
               <Link href="/artists/import">Import from a spreadsheet</Link>
               <Link href="/artists/applications">New act sign-ups</Link>
+              {removedCount > 0 && (
+                <Link href={removedView ? "/artists" : "/artists?removed=1"}>{removedView ? "Back to current acts" : `Removed acts (${removedCount})`}</Link>
+              )}
             </DropMenu>
             <Link href="/artists/new" className="btn btn-primary">
               Add act

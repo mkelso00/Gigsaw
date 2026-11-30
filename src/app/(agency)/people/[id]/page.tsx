@@ -9,6 +9,7 @@ import { ArtistDot, Field, PageHeader, StatusBadge } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { personFormOptions } from "@/lib/people";
+import { soloActsOf } from "@/lib/act-remove";
 import { personName } from "@/lib/person-name";
 import { venueColour } from "@/lib/rota";
 import { formatDate, localTime } from "@/lib/time";
@@ -32,6 +33,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     personFormOptions(user.agencyId),
   ]);
   if (!p) notFound();
+  const soloActs = await soloActsOf(user.agencyId, p.id);
   const actIds = p.acts.map((a) => a.artistId);
   const upcoming = actIds.length
     ? await prisma.booking.findMany({
@@ -166,11 +168,23 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             </ActionForm>
           </section>
 
-          <ServerForm action={deletePerson.bind(null, p.id)}>
-            <ConfirmButton message={`Delete ${personName(p)}? Their acts and bookings stay.`} className="btn btn-danger w-full">
+          <ActionForm action={deletePerson.bind(null, p.id)} className="card card-pad space-y-3">
+            {soloActs.length > 0 && (
+              <label className="flex items-start gap-2 text-sm text-ink-700">
+                <input type="checkbox" name="removeActs" defaultChecked className="mt-0.5" />
+                <span>
+                  Also remove their solo act{soloActs.length === 1 ? "" : "s"} ({soloActs.map((a) => a.name).join(", ")}), so{" "}
+                  {soloActs.length === 1 ? "it no longer shows" : "they no longer show"} when booking. Past bookings keep the name.
+                </span>
+              </label>
+            )}
+            <ConfirmButton
+              message={`Delete ${personName(p)}?${soloActs.length ? " Their solo acts go too if ticked. Past bookings keep their names." : " Their bookings stay."}`}
+              className="btn btn-danger w-full"
+            >
               Delete person
             </ConfirmButton>
-          </ServerForm>
+          </ActionForm>
         </div>
       </div>
     </div>

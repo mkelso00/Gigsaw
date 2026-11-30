@@ -235,7 +235,7 @@ export function groupByRecipient<T extends { id?: string; artistId: string | nul
 /** Names offered in the person form: acts, and companies (venues first, then company contacts). */
 export async function personFormOptions(agencyId: string) {
   const [acts, venues, contacts] = await Promise.all([
-    prisma.artist.findMany({ where: { agencyId }, orderBy: { name: "asc" }, select: { name: true } }),
+    prisma.artist.findMany({ where: { agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { name: true } }),
     prisma.venue.findMany({ where: { agencyId }, orderBy: { name: "asc" }, select: { name: true } }),
     prisma.contact.findMany({ where: { agencyId, type: { not: "CLIENT" } }, orderBy: { name: "asc" }, select: { name: true, company: true } }),
   ]);

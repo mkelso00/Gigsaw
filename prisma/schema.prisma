@@ -270,24 +270,27 @@ model Session {
 }
 
 model Artist {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   agencyId          String
-  agency            Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency            Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   // The record's id in the system it was imported from, e.g. an Overture contact id, so re-importing updates rather than duplicates.
   importRef         String?
   name              String
-  genre             String   @default("")
-  email             String   @default("")
-  phone             String   @default("")
-  colour            String   @default("#6d28d9")
-  notes             String   @default("")
+  genre             String    @default("")
+  email             String    @default("")
+  phone             String    @default("")
+  colour            String    @default("#6d28d9")
+  notes             String    @default("")
   defaultCommission Float?
   // Secret token used for the artist's private calendar (ICS) feed.
-  calendarToken     String   @unique @default(cuid())
+  calendarToken     String    @unique @default(cuid())
   agentId           String?
-  agent             User?    @relation("ArtistAgent", fields: [agentId], references: [id], onDelete: SetNull)
-  createdAt         DateTime @default(now())
-  demo              Boolean  @default(false) // sample data, removable from Settings
+  agent             User?     @relation("ArtistAgent", fields: [agentId], references: [id], onDelete: SetNull)
+  createdAt         DateTime  @default(now())
+  demo              Boolean   @default(false) // sample data, removable from Settings
+  // Removed (Acts, or with their person): hidden from every picker, list and search, while past bookings, pay and
+  // invoices keep it. Acts with no bookings are deleted outright instead (src/lib/act-remove.ts).
+  archivedAt        DateTime?
 
   // Profile, filled in by the act when they join or by the agency.
   actType               String    @default("") // SOLO | DUO | BAND | DJ | OTHER

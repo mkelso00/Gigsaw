@@ -38,7 +38,7 @@ export default async function NewAvailabilityPage({ searchParams }: { searchPara
   const gigDate = gig ? localDateKey(gig.arriveBy, gig.timezone) : null;
   const date = isDateKey(sp.date) && sp.date >= today ? sp.date : gigDate && gigDate >= today ? gigDate : today;
   const [acts, venues, hints] = await Promise.all([
-    prisma.artist.findMany({ where: { agencyId: user.agencyId }, orderBy: { name: "asc" }, select: { id: true, name: true, actType: true, town: true } }),
+    prisma.artist.findMany({ where: { agencyId: user.agencyId, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, actType: true, town: true } }),
     prisma.venue.findMany({ where: { agencyId: user.agencyId }, orderBy: VENUE_ORDER, select: { id: true, name: true, city: true } }),
     actHintsOn(user.agencyId, date, settings.defaultTimezone),
   ]);

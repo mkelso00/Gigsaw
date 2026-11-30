@@ -54,7 +54,7 @@ export async function receiveWebsiteEnquiry(slug: string, form: FormData, h: Hea
   const own = readEnquiryConfig(settings.enquiryForm);
   const config: EnquiryConfig = opts.api ? { ...own, fields: API_FIELDS } : own;
   const acts = config.fields.acts
-    ? await prisma.artist.findMany({ where: { agencyId, demo: false }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+    ? await prisma.artist.findMany({ where: { agencyId, demo: false, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } })
     : [];
 
   // From another site, acts come by name (as the customer typed or picked them). Ones on file are

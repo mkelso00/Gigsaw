@@ -35,7 +35,11 @@ export default async function EditArtistPage({ params }: { params: Promise<{ id:
         actPay={hasAnyPayDetails(artist)}
       />
       <ActionForm action={deleteArtist.bind(null, artist.id)}>
-        <ConfirmButton message={`Delete ${artist.name}?`}>Delete artist</ConfirmButton>
+        <ConfirmButton
+          message={`Remove ${artist.name}? It won't be offered when booking any more. If it has played before, its past bookings keep its name and it can be brought back from Acts.`}
+        >
+          Remove act
+        </ConfirmButton>
       </ActionForm>
     </div>
   );

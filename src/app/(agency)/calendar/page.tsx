@@ -159,7 +159,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       orderBy: { setStart: "asc" },
     }),
     prisma.artist.findMany({
-      where: { agencyId: user.agencyId },
+      where: { agencyId: user.agencyId, archivedAt: null },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),

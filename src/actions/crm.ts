@@ -1,6 +1,7 @@
 "use server";
 
 import { addPersonToAct, personByEmail } from "@/lib/act-person-link";
+import { removeAct, restoreAct } from "@/lib/act-remove";
 import { linkActLoginQuietly } from "@/lib/login-person";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -10,8 +11,6 @@ import { bankChanged, completedAt, readPayFields, type PayFields } from "@/lib/a
 import { parseActProfile } from "@/lib/act-profile";
 import { legalName, peopleOf } from "@/lib/payee";
 import { loadPayActs } from "@/lib/payee-server";
-import { actBookingCounts, actInUseMessage } from "@/lib/archive";
-import { removeCalendarsOfLogins } from "@/lib/calendar-sync";
 import { queueCalendarSync } from "@/lib/calendar-sync/queue";
 import { CONTACT_TYPES } from "@/lib/constants";
 import { BILLING_MODES } from "@/lib/monthly-billing";
@@ -148,21 +147,29 @@ export async function updateArtist(artistId: string, _: FormState, form: FormDat
   redirect(`/artists/${artistId}`);
 }
 
+/**
+ * "Remove act": gone from every picker, list and search. Deleted when it has no bookings; archived when it has
+ * past ones (they keep its name); refused while it has gigs still to come (src/lib/act-remove.ts).
+ */
 export async function deleteArtist(artistId: string, _: FormState): Promise<FormState> {
   const user = await requireStaff();
   const res = await handleForm(async () => {
     await ownArtist(user, artistId);
-    // Archived bookings count too: they still point at the act, so deleting it would fail.
-    const inUse = actInUseMessage(await actBookingCounts(prisma, artistId));
-    if (inUse) throw new FormError(inUse);
-    // The login's connected calendar goes with it: take Gigsaw's events out first (a band's gigs, say).
-    await removeCalendarsOfLogins({ artistId, role: "ARTIST" });
-    // Together, so the act's login isn't removed if the act itself can't be deleted.
-    await prisma.$transaction([prisma.user.deleteMany({ where: { artistId, role: "ARTIST" } }), prisma.artist.delete({ where: { id: artistId } })]);
-    await logActivity(user, "ARTIST", artistId, "deleted artist");
+    const r = await removeAct(user.agencyId, artistId);
+    if (!r) throw new FormError("Artist not found");
+    if (r.done === "KEPT") throw new FormError(r.why);
+    await logActivity(user, "ARTIST", artistId, r.done === "DELETED" ? "deleted artist" : "removed artist", r.name);
   });
   if (res?.error) return res;
+  revalidatePath("/", "layout");
   redirect("/artists");
+}
+
+/** Bring a removed act back into the pickers. */
+export async function restoreArtist(artistId: string) {
+  const user = await requireStaff();
+  if (await restoreAct(user.agencyId, artistId)) await logActivity(user, "ARTIST", artistId, "brought back artist");
+  revalidatePath("/", "layout");
 }
 
 /** Give an artist a login for the artist app, or reset their password. */

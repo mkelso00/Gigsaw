@@ -32,7 +32,7 @@ export default async function VenuePage({ params, searchParams }: { params: Prom
     }),
     getSettings(user.agencyId),
     prisma.artist.findMany({
-      where: { agencyId: user.agencyId },
+      where: { agencyId: user.agencyId, archivedAt: null },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
