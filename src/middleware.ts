@@ -15,6 +15,7 @@ const PUBLIC = [
   "/f/",
   "/join/",
   "/enquire/",
+  "/acts/",
   "/api/venue-calendar",
   "/api/cron",
   "/api/health",

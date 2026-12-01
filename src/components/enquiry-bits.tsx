@@ -31,10 +31,22 @@ export function FrameHeight({ sent = false }: { sent?: boolean }) {
   return null;
 }
 
-/** Tick the acts you like. With a long list, a search box narrows it (ticked ones stay ticked and are still sent). */
-export function ActPicker({ acts }: { acts: { id: string; name: string }[] }) {
+/**
+ * Tick the acts you like. With a long list, a search box narrows it (ticked ones stay ticked and are still sent).
+ * `initial`: ticked to start with (the act whose page they came from). `pages`: an act's public page, by id, shown
+ * as a "See" link beside it (in a new tab, so a form inside another website keeps what's been typed).
+ */
+export function ActPicker({
+  acts,
+  initial = [],
+  pages = {},
+}: {
+  acts: { id: string; name: string }[];
+  initial?: string[];
+  pages?: Record<string, string>;
+}) {
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(initial));
   const find = q.trim().toLowerCase();
   return (
     <div>
@@ -54,7 +66,8 @@ export function ActPicker({ acts }: { acts: { id: string; name: string }[] }) {
         {acts.map((a) => {
           const on = picked.has(a.id);
           const shown = !find || on || a.name.toLowerCase().includes(find);
-          return (
+          const page = pages[a.id];
+          const chip = (
             <label
               key={a.id}
               className={`${shown ? "inline-flex" : "hidden"} min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors select-none ${
@@ -79,6 +92,21 @@ export function ActPicker({ acts }: { acts: { id: string; name: string }[] }) {
               {on && <span aria-hidden>✓</span>}
               {a.name}
             </label>
+          );
+          if (!page) return chip;
+          return (
+            <span key={a.id} className={`${shown ? "inline-flex" : "hidden"} items-center gap-1`}>
+              {chip}
+              <a
+                href={page}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex min-h-11 items-center px-1.5 text-xs font-medium text-ink-500 underline underline-offset-2 hover:text-ink-950"
+                aria-label={`See ${a.name}'s page (opens in a new tab)`}
+              >
+                See act
+              </a>
+            </span>
           );
         })}
         {find && !acts.some((a) => a.name.toLowerCase().includes(find)) && <p className="px-1 py-2 text-sm text-ink-500">No act by that name.</p>}

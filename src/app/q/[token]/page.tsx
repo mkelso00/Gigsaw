@@ -30,6 +30,9 @@ import { formatDateTime, localDateKey } from "@/lib/time";
 import { RenderStamp } from "@/components/render-stamp";
 import { BrandMark } from "@/components/brand-mark";
 import { publicLogoUrl } from "@/lib/public-logo";
+import { actPath, hasShowcase, setListSections, showcasePhotos, showcaseVideos, songCount, type ShowcaseAct } from "@/lib/act-showcase";
+import { showcasesFor } from "@/lib/act-showcase-server";
+import { ShowcasePhotos, ShowcaseSetList, ShowcaseVideos } from "@/components/act-showcase";
 
 // The customer's proposal: a private link (no login), made for their phone. It shows what's proposed,
 // when and where, and what they pay (the acts' prices, the booking fee and VAT), never what the
@@ -130,6 +133,10 @@ export default async function CustomerProposalPage({ params }: { params: Promise
   const cashAddress = (settings?.cashAddress ?? "").trim().replace(/\s*\n\s*/g, ", ");
   const note = choices.length ? payNoteText(q.payNote || settings?.payNote || "", { business: brand, cashAddress }) : "";
   const answering = !problem && choices.length > 0;
+  // Each act's showcase (src/lib/act-showcase.ts): photo, pitch, video and set list, shown with the act's first line.
+  const showcases = await showcasesFor(q.agencyId, [...new Set(q.lines.map((l) => l.artistId).filter((id): id is string => !!id))]);
+  const shownActs = new Set<string>();
+  const business = settings?.enquirySlug ?? null;
 
   const paySection = (selectable: boolean) =>
     plans.length > 0 && (
@@ -235,20 +242,35 @@ export default async function CustomerProposalPage({ params }: { params: Promise
 
       <section className="card mb-4 overflow-hidden">
         <ul className="divide-y divide-ink-100">
-          {q.lines.map((l, i) => (
-            <li key={l.id} className="flex items-start gap-4 px-5 py-4">
-              <div className="min-w-0 flex-1">
-                {l.description && <div className="font-mono text-[10.5px] tracking-[0.12em] text-ink-500 uppercase">{l.description}</div>}
-                <div className="mt-0.5 font-semibold">{l.artist?.name ?? "Act to be confirmed"}</div>
-                <div className="mt-1 text-sm text-ink-600">
-                  {formatDay(l.date)} · {lineTimes(l)}
+          {q.lines.map((l, i) => {
+            const act = l.artistId ? showcases.get(l.artistId) : undefined;
+            const first = !!act && !shownActs.has(act.id);
+            if (act) shownActs.add(act.id);
+            const show = first && hasShowcase(act!) ? act! : null;
+            const [thumb] = act ? showcasePhotos(act) : [];
+            return (
+              <li key={l.id} className="px-5 py-4">
+                <div className="flex items-start gap-4">
+                  {thumb && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={thumb} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-xl bg-ink-100 object-cover" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    {l.description && <div className="font-mono text-[10.5px] tracking-[0.12em] text-ink-500 uppercase">{l.description}</div>}
+                    <div className="mt-0.5 font-semibold">{l.artist?.name ?? "Act to be confirmed"}</div>
+                    {act?.headline && <div className="text-sm text-ink-700">{act.headline}</div>}
+                    <div className="mt-1 text-sm text-ink-600">
+                      {formatDay(l.date)} · {lineTimes(l)}
+                    </div>
+                    {linePlace(l) && <div className="text-sm text-ink-600">{linePlace(l)}</div>}
+                  </div>
+                  {/* A wedding the couple choose on shows its deposit and balance below, not each act's price. */}
+                  {!choices.length && <div className="shrink-0 text-right font-medium tabular-nums">{m(t.lines[i].grossMinor)}</div>}
                 </div>
-                {linePlace(l) && <div className="text-sm text-ink-600">{linePlace(l)}</div>}
-              </div>
-              {/* A wedding the couple choose on shows its deposit and balance below, not each act's price. */}
-              {!choices.length && <div className="shrink-0 text-right font-medium tabular-nums">{m(t.lines[i].grossMinor)}</div>}
-            </li>
-          ))}
+                {show && <ProposalShowcase act={show} pageHref={business && show.showcaseOn && show.showcaseSlug ? actPath(business, show.showcaseSlug) : null} />}
+              </li>
+            );
+          })}
         </ul>
         {!choices.length && (
           <dl className="space-y-1.5 border-t border-ink-100 bg-ink-50/60 px-5 py-4 text-sm tabular-nums">
@@ -408,6 +430,48 @@ function BalanceCard({
       <input type="radio" name="payPlan" value={p.option} required className="mt-1 h-5 w-5 shrink-0" aria-label={balanceTitle(p.option, p.vatPct)} />
       {body}
     </label>
+  );
+}
+
+/**
+ * An act's showcase under its line: the first video in view (it's what couples decide on), then the rest folded
+ * away: about, more videos, photos and the set list. Never a price: the proposal's own prices are what count.
+ */
+function ProposalShowcase({ act, pageHref }: { act: ShowcaseAct; pageHref: string | null }) {
+  const videos = showcaseVideos(act);
+  const photos = showcasePhotos(act);
+  const songs = songCount(setListSections(act.setList));
+  const firstPlays = !!videos[0]?.embed;
+  const more = !!act.bio || videos.length > (firstPlays ? 1 : 0) || photos.length > 1 || songs > 0;
+  return (
+    <div className="mt-4 space-y-3" data-testid="proposal-showcase">
+      {firstPlays && <ShowcaseVideos act={act} max={1} />}
+      {more && (
+        <details className="group rounded-xl border border-ink-200">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium">
+            <span className="group-open:hidden">More about {act.name}</span>
+            <span className="hidden group-open:inline">Less about {act.name}</span>
+            {songs > 0 && <span className="text-ink-500"> · {songs} songs in their set list</span>}
+          </summary>
+          <div className="space-y-5 border-t border-ink-100 px-4 py-4">
+            {act.bio && <p className="text-[15px] leading-relaxed whitespace-pre-line text-ink-800">{act.bio}</p>}
+            {videos.length > (firstPlays ? 1 : 0) && <ShowcaseVideos act={act} first={firstPlays ? 1 : 0} />}
+            {photos.length > 1 && <ShowcasePhotos act={act} />}
+            {songs > 0 && (
+              <div>
+                <h3 className="mb-2 text-base font-semibold">Set list</h3>
+                <ShowcaseSetList act={act} open />
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+      {pageHref && (
+        <a href={pageHref} target="_blank" rel="noopener" className="inline-block text-sm text-ink-600 underline underline-offset-2 hover:text-ink-950">
+          See {act.name}&apos;s full page
+        </a>
+      )}
+    </div>
   );
 }
 
