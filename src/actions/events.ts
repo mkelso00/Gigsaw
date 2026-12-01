@@ -19,7 +19,8 @@ import { eventInclude, markEventMessageSent, noActsWhy, sendActDetails, sendEven
 import { FormError, confirmed, handleForm, int, oneOf, optStr, required, str, type FormState } from "@/lib/forms";
 import { sendEmail } from "@/lib/messaging";
 import { teamRecipients } from "@/lib/team-alerts";
-import { dealBreakdown, defaultBookingFee, paymentTotals, toMinor } from "@/lib/money";
+import { dealBreakdown, defaultBookingFee, toMinor } from "@/lib/money";
+import { allocate } from "@/domain/money/ledger";
 import { notifyArtistsOfNewGigs } from "@/lib/notify";
 import { isDateKey } from "@/lib/rota";
 import { buildSchedule } from "@/lib/schedule";
@@ -237,33 +238,34 @@ export async function addEventAct(eventId: string, _: FormState, form: FormData)
   });
 }
 
-/** Record a payment from the customer, shared across the acts' gigs (soonest first). */
+/**
+ * Record a payment from the customer, shared across the acts' gigs (soonest first) the same way as a card
+ * payment from a pay link (allocate in src/domain/money/ledger.ts): unpaid deposits first, then the rest.
+ */
 export async function recordEventPayment(eventId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireStaff();
   return handleForm(async () => {
     await ownEvent(user, eventId);
     const bookings = await prisma.booking.findMany({
-      where: { eventId, agencyId: user.agencyId, status: { not: "CANCELLED" } },
+      // The same gigs as the customer's invoice and pay links: not cancelled, not archived.
+      where: { eventId, agencyId: user.agencyId, status: { not: "CANCELLED" }, archivedAt: null },
       include: { payments: true },
       orderBy: { setStart: "asc" },
     });
     if (!bookings.length) throw new FormError("Add an act first");
-    let left = money(form, "amount", bookings[0].currency, "amount") ?? 0;
-    if (left <= 0) throw new FormError("Enter the amount received");
+    const total = money(form, "amount", bookings[0].currency, "amount") ?? 0;
+    if (total <= 0) throw new FormError("Enter the amount received");
     const kind = str(form, "kind") === "DEPOSIT" ? "DEPOSIT" : "BALANCE";
     const paidAt = isDateKey(str(form, "paidAt")) ? new Date(`${str(form, "paidAt")}T12:00:00Z`) : new Date();
     const note = str(form, "note");
-    const total = left;
-    const parts: Prisma.PaymentCreateManyInput[] = [];
-    for (const [i, b] of bookings.entries()) {
-      const owed = Math.max(0, dealBreakdown(b).totalDueMinor - paymentTotals(b.payments).receivedMinor);
-      // Anything over what's owed goes on the last gig.
-      const part = i === bookings.length - 1 ? left : Math.min(left, owed);
-      if (part <= 0) continue;
-      parts.push({ bookingId: b.id, direction: "IN", kind, amountMinor: part, paidAt, note: note || "Payment for the whole event" });
-      left -= part;
-      if (left <= 0) break;
-    }
+    const parts: Prisma.PaymentCreateManyInput[] = allocate(kind, total, bookings).map((p) => ({
+      bookingId: p.bookingId,
+      direction: "IN",
+      kind: p.kind,
+      amountMinor: p.amountMinor,
+      paidAt,
+      note: note || "Payment for the whole event",
+    }));
     await prisma.payment.createMany({ data: parts });
     await logActivity(user, "EVENT", eventId, "recorded a payment", (total / 100).toFixed(2));
     // The deposit that books a wedding: the couple's "you're booked" email covers the receipt (src/lib/secure-event.ts).

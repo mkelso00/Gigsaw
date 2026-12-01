@@ -1,7 +1,7 @@
 import "server-only";
 import { COUNTABLE } from "./count-statuses";
 import { prisma } from "./db";
-import { dealBreakdown, paymentTotals } from "./money";
+import { addUp, gigBalance } from "@/domain/money/ledger";
 import { addDaysToKey, zonedToUtc } from "./time";
 
 // A venue's statement for a date range: the gigs played there, what the venue owes for them
@@ -38,8 +38,8 @@ export async function venueStatement(
     orderBy: { setStart: "asc" },
   });
   const rows = gigs.map((b) => {
-    const d = dealBreakdown(b);
-    const p = paymentTotals(b.payments);
+    const p = gigBalance(b);
+    const d = p.deal;
     // The sale here includes any booking fee, so the venue sees one line per gig.
     return {
       b,
@@ -51,18 +51,19 @@ export async function venueStatement(
       paidOut: p.paidOutMinor,
     };
   });
-  const sum = (k: "sale" | "vat" | "due" | "cost" | "received" | "paidOut") => rows.reduce((t, r) => t + r[k], 0);
+  // One bill to one payer: what's owed is the whole statement's (an overpayment on one gig counts against the rest).
+  const t = addUp(gigs);
   const totals = {
-    gigs: rows.length,
-    sale: sum("sale"),
-    vat: sum("vat"),
-    due: sum("due"),
-    received: sum("received"),
-    owed: Math.max(0, sum("due") - sum("received")),
-    cost: sum("cost"),
-    paidOut: sum("paidOut"),
-    owedToActs: Math.max(0, sum("cost") - sum("paidOut")),
-    margin: sum("sale") - sum("cost"),
+    gigs: t.gigs,
+    sale: t.saleMinor + t.bookingFeeMinor,
+    vat: t.vatMinor,
+    due: t.dueMinor,
+    received: t.receivedMinor,
+    owed: t.netToCollectMinor,
+    cost: t.costMinor,
+    paidOut: t.paidOutMinor,
+    owedToActs: t.netToPayMinor,
+    margin: t.saleMinor + t.bookingFeeMinor - t.costMinor,
     unconfirmed: rows.filter((r) => r.b.status !== "CONFIRMED" && r.b.status !== "SETTLED").length,
     noAct: rows.filter((r) => !r.b.artistId).length,
   };

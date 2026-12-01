@@ -6,7 +6,8 @@ import { requireStaff } from "@/lib/auth";
 import { actName } from "@/lib/constants";
 import { readStatuses, statusParams } from "@/lib/count-statuses";
 import { getSettings, prisma } from "@/lib/db";
-import { dealBreakdown, formatMoney, paymentTotals } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import { gigBalance, type GigBalance } from "@/domain/money/ledger";
 import { PERIODS, periodBuckets, periodRange, shiftPeriod, type Period } from "@/lib/periods";
 import { isDateKey, venueColour } from "@/lib/rota";
 import { addDaysToKey, localDateKey, zonedToUtc } from "@/lib/time";
@@ -77,7 +78,9 @@ export default async function ReportsPage({
   const clients = new Map<string, { name: string; href: string | null; t: Totals }>();
   const buckets = period === "custom" ? [] : periodBuckets(period, date).map((b) => ({ ...b, t: empty() }));
 
-  const add = (t: Totals, d: ReturnType<typeof dealBreakdown>, p: ReturnType<typeof paymentTotals>) => {
+  // Each gig's money from the ledger (src/domain/money/ledger.ts); what's owed is counted gig by gig.
+  const add = (t: Totals, p: GigBalance) => {
+    const d = p.deal;
     t.gigs++;
     // What the venue or client paid includes any booking fee; it all counts towards what we made.
     t.sale += d.grossMinor + d.bookingFeeMinor;
@@ -85,39 +88,38 @@ export default async function ReportsPage({
     t.cost += d.artistMinor;
     t.profit += d.agencyMinor;
     t.received += p.receivedMinor;
-    t.owed += Math.max(0, d.totalDueMinor - p.receivedMinor);
+    t.owed += p.toCollectMinor;
     t.paidOut += p.paidOutMinor;
-    t.toPay += Math.max(0, d.artistMinor - p.paidOutMinor);
+    t.toPay += p.toPayMinor;
   };
 
   for (const b of inCur) {
-    const d = dealBreakdown(b);
-    const p = paymentTotals(b.payments);
-    add(total, d, p);
+    const p = gigBalance(b);
+    add(total, p);
 
     const actKey = b.artist?.id ?? "none";
     const a = acts.get(actKey) ?? { name: actName(b), colour: b.artist?.colour ?? "#a2a199", id: b.artist?.id ?? null, t: empty() };
-    add(a.t, d, p);
+    add(a.t, p);
     acts.set(actKey, a);
 
     // Bar gigs are paid by the venue. Weddings and private events are paid by the client, even at a venue.
     const clientPays = !!b.eventId || b.promoter?.type === "CLIENT" || !b.venue;
     if (!clientPays && b.venue) {
       const v = venues.get(b.venue.id) ?? { name: b.venue.name, colour: venueColour(b.venue), id: b.venue.id, t: empty() };
-      add(v.t, d, p);
+      add(v.t, p);
       venues.set(b.venue.id, v);
     } else {
       const key = b.event ? `e:${b.event.id}` : b.promoter ? `c:${b.promoter.id}` : `b:${b.id}`;
       const name = b.event?.name ?? b.promoter?.name ?? (b.eventName || b.reference);
       const link = b.event ? `/events/${b.event.id}` : b.promoter ? `/contacts/${b.promoter.id}` : `/bookings/${b.id}`;
       const c = clients.get(key) ?? { name, href: link, t: empty() };
-      add(c.t, d, p);
+      add(c.t, p);
       clients.set(key, c);
     }
 
     const day = localDateKey(b.arriveBy, tz);
     const bucket = buckets.find((x) => day >= x.from && day <= x.to);
-    if (bucket) add(bucket.t, d, p);
+    if (bucket) add(bucket.t, p);
   }
 
   const m = (x: number) => formatMoney(x, cur);

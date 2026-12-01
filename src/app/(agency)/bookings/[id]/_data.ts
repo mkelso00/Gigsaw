@@ -10,7 +10,7 @@ import { contractStatusFor, contractSubject, type ContractTarget } from "@/lib/c
 import { linkedActIds } from "@/lib/people";
 import { actName } from "@/lib/constants";
 import { getSettings, prisma } from "@/lib/db";
-import { dealBreakdown, paymentTotals } from "@/lib/money";
+import { gigBalance } from "@/domain/money/ledger";
 import { localDateKey, zoneLabel } from "@/lib/time";
 
 /** Everything the booking page shows, loaded in one place so the sections only render. */
@@ -83,8 +83,9 @@ export async function loadBookingPage(agencyId: string, id: string) {
   const contract = subject ? await contractStatusFor(agencyId, contractTarget, subject.doc) : null;
   const contractType = subject ? { templates: subject.templates, picked: subject.picked, auto: subject.auto, chosenId: subject.chosenId } : null;
 
-  const deal = dealBreakdown(booking);
-  const totals = paymentTotals(booking.payments);
+  // What's owed both ways, from the ledger every page uses (src/domain/money/ledger.ts).
+  const totals = gigBalance(booking);
+  const deal = totals.deal;
   const checklist = buildChecklist(
     {
       ...booking,
