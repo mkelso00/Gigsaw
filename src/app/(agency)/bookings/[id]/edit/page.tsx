@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { NavSection } from "@/components/nav-section";
 import { notFound } from "next/navigation";
 import { updateBooking } from "@/actions/bookings";
 import { BookingForm } from "@/components/booking-form";
@@ -39,6 +40,7 @@ export default async function EditBookingPage({ params }: { params: Promise<{ id
   const alsoChange = booking.venue ? { venueId: booking.venue.id, venueName: booking.venue.name, ...(await venueScopeCounts(booking)) } : undefined;
   return (
     <div className="mx-auto max-w-5xl">
+      {booking.eventId && <NavSection href="/events" />}
       <PageHeader title={`Edit ${booking.reference}`} />
       <BookingForm action={updateBooking.bind(null, booking.id)} booking={booking} settings={settings} alsoChange={alsoChange} {...options} />
     </div>

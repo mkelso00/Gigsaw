@@ -7,6 +7,7 @@ import { logout } from "@/actions/auth";
 import { Icon } from "@/components/icons";
 import { SETTINGS_PAGES } from "@/components/settings-ui";
 import { ServerForm } from "@/components/forms";
+import { useNavSection } from "@/components/nav-section";
 
 type NavItem = {
   href: string;
@@ -132,6 +133,8 @@ export function NavLinks({
   drawer?: boolean;
 }) {
   const path = usePathname();
+  // A page that belongs under another menu item than its address says (a wedding's gig: Wedding bookings).
+  const pageSection = useNavSection(path);
   if (!drawer && isAdmin && path.startsWith("/settings")) return <SettingsNav business={business} />;
   const sections: { title?: string; links: NavItem[] }[] = [
     ...SECTIONS,
@@ -152,13 +155,16 @@ export function NavLinks({
           {section.links.map((l) => {
             // The most specific link wins, so /reports/venues doesn't also light up Reports.
             const matches = (href: string) => path === href || path.startsWith(`${href}/`);
-            const active =
-              (matches(l.href) && !sections.some((x) => x.links.some((o) => o.href.length > l.href.length && o.href.startsWith(l.href) && matches(o.href)))) ||
-              !!l.also?.some(matches);
+            const active = pageSection
+              ? l.href === pageSection
+              : (matches(l.href) &&
+                  !sections.some((x) => x.links.some((o) => o.href.length > l.href.length && o.href.startsWith(l.href) && matches(o.href)))) ||
+                !!l.also?.some(matches);
             return (
               <Link
                 key={l.href}
                 href={l.href}
+                aria-current={active ? "page" : undefined}
                 className={`group relative ${l.mobileOnly && !drawer ? "hidden" : "flex"} items-center gap-3 rounded-lg px-3 py-[7px] text-sm whitespace-nowrap transition-colors ${
                   active ? "bg-white/[0.08] font-medium text-white" : "text-ink-400 hover:bg-white/[0.04] hover:text-white"
                 }`}

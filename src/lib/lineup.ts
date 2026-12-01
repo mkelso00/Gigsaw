@@ -23,3 +23,41 @@ export function gigsForLogin(actIds: string[], personId: string | null): Prisma.
     OR: [{ artistId: { in: actIds }, NOT: { lineup: { some: { personId, change: "OUT" } } } }, { lineup: { some: { personId, change: "IN" } } }],
   };
 }
+
+type NamedPerson = { id: string; firstName: string; surname: string; alias: string };
+const nameOf = (p: NamedPerson) => p.alias.trim() || `${p.firstName} ${p.surname}`.trim();
+
+/** What a gig needs loaded to say who's playing (playingOn): the act's people, those of acts inside it, and its line-up changes. */
+export const PLAYING_SELECT = {
+  artist: {
+    select: {
+      name: true,
+      members: { select: { person: { select: { id: true, firstName: true, surname: true, alias: true } } } },
+      partActs: { select: { child: { select: { members: { select: { person: { select: { id: true, firstName: true, surname: true, alias: true } } } } } } } },
+    },
+  },
+  lineup: { select: { change: true, person: { select: { id: true, firstName: true, surname: true, alias: true } } } },
+} as const;
+
+type PlayingGig = {
+  artist: {
+    members: { person: NamedPerson }[];
+    partActs?: { child: { members: { person: NamedPerson }[] } }[];
+  } | null;
+  lineup?: { change: string; person: NamedPerson }[];
+};
+
+/**
+ * Who's playing a gig, by name: the act's people (and the people in acts inside it, for a band made of acts),
+ * less anyone off this gig, plus anyone standing in, marked as such. Empty for a gig with no act.
+ */
+export function playingOn(gig: PlayingGig): string[] {
+  if (!gig.artist) return [];
+  const people = new Map<string, NamedPerson>();
+  for (const m of gig.artist.members ?? []) people.set(m.person.id, m.person);
+  for (const part of gig.artist.partActs ?? []) for (const m of part.child.members) people.set(m.person.id, m.person);
+  const out = new Set((gig.lineup ?? []).filter((l) => l.change === "OUT").map((l) => l.person.id));
+  const names = [...people.values()].filter((p) => !out.has(p.id)).map(nameOf);
+  const ins = (gig.lineup ?? []).filter((l) => l.change === "IN" && !people.has(l.person.id)).map((l) => `${nameOf(l.person)} (standing in)`);
+  return [...names, ...ins];
+}

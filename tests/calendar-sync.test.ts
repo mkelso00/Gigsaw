@@ -49,11 +49,12 @@ function gig(over: Partial<ActFeedBooking> = {}): ActFeedBooking {
     hospitality: "",
     currency: "GBP",
     updatedAt: new Date("2026-06-01T09:15:00Z"),
-    artist: { name: "The Velvet Owls" },
+    artist: { name: "The Velvet Owls", members: [], partActs: [] },
     venue: { name: "The Crown", address: "1 High St", city: "Leeds", country: "UK", notes: "" },
     promoter: null,
     agent: null,
     event: null,
+    lineup: [],
     // Not part of the type: a whole booking row, as a careless caller might pass.
     ...MONEY,
     dealNotes: "SECRET-DEAL",
@@ -112,7 +113,7 @@ describe("event content", () => {
     // Locked on purpose: a change here changes every act's calendar. The UID is the one the feed has always used.
     const b = gig({
       id: "capbooking1",
-      artist: { name: "The Owls" },
+      artist: { name: "The Owls", members: [], partActs: [] },
       venue: { name: "The Crown; Upstairs", address: "1 High St", city: "Leeds", country: "UK", notes: "" },
       arriveBy: new Date("2027-01-04T17:00:00Z"),
       soundcheckAt: new Date("2027-01-04T17:30:00Z"),

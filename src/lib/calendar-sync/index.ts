@@ -57,7 +57,8 @@ const gigSelect = {
   ...ACT_FEED_SELECT,
   agencyId: true,
   artistId: true,
-  lineup: { select: { personId: true, change: true } },
+  // Who's on and off this gig: for whose calendar it goes in (onGig), and the Line-up line, with names.
+  lineup: { select: { personId: true, change: true, person: { select: { id: true, firstName: true, surname: true, alias: true } } } },
   archivedAt: true,
   agency: {
     select: {

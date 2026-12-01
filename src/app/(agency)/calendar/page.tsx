@@ -8,7 +8,8 @@ import { requireStaff } from "@/lib/auth";
 import { coversDate } from "@/lib/availability";
 import { awayBetween, type AwayEntry } from "@/lib/away";
 import { arrivalFor, gigDateKey } from "@/lib/bookings";
-import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, eventTypeLabel, actName } from "@/lib/constants";
+import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, EVENT_TYPES, EVENT_TYPE_LABELS, eventTypeLabel, actName } from "@/lib/constants";
+import { CUSTOMER_EVENT_TYPES } from "@/lib/team-alert-routing";
 import { getSettings, prisma } from "@/lib/db";
 import { isDateKey, venueColour, weekStartOf } from "@/lib/rota";
 import { addDaysToKey, localDateKey, localTime, zonedToUtc } from "@/lib/time";
@@ -104,6 +105,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   if (sp.town) where.venue = { city: { equals: sp.town, mode: "insensitive" } };
   // Only these venues, to concentrate on their gigs.
   if (venueIds.length) where.venueId = { in: venueIds };
+  // Weddings, corporate events or venue gigs only. A wedding's gigs count whether the type is on the gig or its wedding.
+  const type = TYPE_FILTERS.some(([v]) => v === sp.type) ? sp.type! : "";
+  if (type === "EVENTS") where.AND = [{ OR: [{ eventId: { not: null } }, { eventType: { in: CUSTOMER_EVENT_TYPES } }] }];
+  else if (type === "VENUE") where.AND = [{ eventId: null, eventType: { notIn: CUSTOMER_EVENT_TYPES } }];
+  else if (CUSTOMER_EVENT_TYPES.includes(type)) where.AND = [{ OR: [{ eventType: type }, { event: { type } }] }];
+  else if (type) where.eventType = type;
   if (sp.status && (BOOKING_STATUSES as readonly string[]).includes(sp.status)) where.status = sp.status;
   else where.status = { not: "CANCELLED" };
 
@@ -201,6 +208,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const keep = {
     artist: sp.artist,
     status: sp.status,
+    type,
     colour: sp.colour,
     town: sp.town,
     venue: venueParam,
@@ -341,7 +349,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </Link>
         </p>
       )}
-      <FilterPanel always active={[venueParam, sp.town, sp.artist, sp.status, byArtist ? "1" : ""].filter(Boolean).length}>
+      <FilterPanel always active={[venueParam, sp.town, sp.artist, sp.status, type, byArtist ? "1" : ""].filter(Boolean).length}>
         <form className="card mb-4 flex flex-wrap items-end gap-3 p-3">
           <input type="hidden" name="view" value={view} />
           <input type="hidden" name="date" value={anchor} />
@@ -414,6 +422,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               {artists.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="label">Type</span>
+            <select name="type" defaultValue={type} className="input">
+              {TYPE_FILTERS.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -633,6 +651,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 const KEY_ON = "linear-gradient(90deg, #2563eb, #7c3aed, #be185d)";
 
 // More gigs than this in a day and the month view shows a summary and "All N gigs" instead of every chip.
+/** The calendar's Type filter: all, weddings and events or venue gigs together, or one booking type. */
+const TYPE_FILTERS: [string, string][] = [
+  ["", "All types"],
+  ["EVENTS", "Weddings and events"],
+  ["VENUE", "Venue gigs"],
+  ...EVENT_TYPES.map((t): [string, string] => [t, EVENT_TYPE_LABELS[t]]),
+];
+
 /** The event name (e.g. Solo, Duo, Band, or a festival's name), shown last on each gig after the venue. */
 function eventTag(b: { eventName: string; venue?: { name: string } | null }) {
   const e = b.eventName.trim();

@@ -73,11 +73,12 @@ function actGig(over: Partial<ActFeedBooking> = {}): ActFeedBooking {
     accommodation: "",
     hospitality: "",
     updatedAt: new Date("2026-06-01T09:15:00Z"),
-    artist: { name: "The Velvet Owls" },
+    artist: { name: "The Velvet Owls", members: [], partActs: [] },
     venue: { name: "The Crown", address: "", city: "Leeds", country: "", notes: "" },
     promoter: null,
     agent: null,
     event: null,
+    lineup: [],
     ...DEAL,
     // A whole booking row, as a careless caller might pass: none of these may show.
     ...HIDDEN,
@@ -121,7 +122,7 @@ describe("act feed and acts' connected calendars", () => {
 
   it("never shows a band's fee to a member act whose feed includes the band's gigs", () => {
     // The Velvet Owls' feed includes gigs by The Big Band, which they're part of: that fee isn't theirs.
-    const bandGig = actGig({ artistId: "bigBand", artist: { name: "The Big Band" }, artistFeeMinor: 120000 });
+    const bandGig = actGig({ artistId: "bigBand", artist: { name: "The Big Band", members: [], partActs: [] }, artistFeeMinor: 120000 });
     const seen = actSees(bandGig);
     expect(seen).not.toMatch(/fee|£|1,200/i);
     expect(seen).toContain("Act: The Big Band");
@@ -130,7 +131,7 @@ describe("act feed and acts' connected calendars", () => {
   it("names the act on a person's fee line, since a person can be in several acts", () => {
     const asPerson: ActFeedOptions = { ...asAct, viewer: { ownActIds: ["actOwls", "duo"], person: true } };
     expect(actFeedEvent(actGig(), asPerson).description).toContain("Fee for The Velvet Owls: £555.55");
-    expect(actFeedEvent(actGig({ artistId: "duo", artist: { name: "Owl Duo" } }), asPerson).description).toContain("Fee for Owl Duo: £555.55");
+    expect(actFeedEvent(actGig({ artistId: "duo", artist: { name: "Owl Duo", members: [], partActs: [] } }), asPerson).description).toContain("Fee for Owl Duo: £555.55");
   });
 
   it("shows only the fields that are filled in, in the order an act wants them", () => {

@@ -1,4 +1,4 @@
-import { gigsForLogin } from "./lineup";
+import { gigsForLogin, PLAYING_SELECT, playingOn } from "./lineup";
 import type { Prisma } from "@prisma/client";
 import { ACT_VISIBLE, actName, BOOKING_STATUS_LABELS, type BookingStatus } from "./constants";
 import type { PlanExtraField } from "./event-plan";
@@ -55,7 +55,8 @@ export const ACT_FEED_SELECT = {
   artistFeeMinor: true,
   commissionPct: true,
   updatedAt: true,
-  artist: { select: { name: true } },
+  // Who's playing, for the Line-up line (src/lib/lineup.ts playingOn).
+  ...PLAYING_SELECT,
   venue: { select: { name: true, address: true, city: true, country: true, notes: true } },
   promoter: { select: { name: true, phone: true } },
   agent: { select: { name: true, email: true } },
@@ -113,6 +114,8 @@ export function actFeedDescription(b: ActFeedBooking, opts: ActFeedOptions) {
       detailLine("Venue", venue),
       detailLine("Status", status),
       b.eventName && b.eventName !== b.event?.name ? detailLine("Event", b.eventName) : "",
+      // A band's line-up for this gig, stand-ins and all (one-person acts don't need it).
+      ((names) => (names.length > 1 || b.lineup.length ? detailLine("Line-up", names.join(", ")) : ""))(playingOn(b)),
     ],
     timeLines(b),
     [feeLine(b, opts.viewer)],

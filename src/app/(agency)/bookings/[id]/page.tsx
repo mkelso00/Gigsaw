@@ -17,6 +17,7 @@ import { MoneySection } from "./_sections/money";
 import { PaymentsSection } from "./_sections/payments";
 import { StatusSection } from "./_sections/status";
 import { LineupSection } from "./_sections/lineup";
+import { NavSection } from "@/components/nav-section";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -33,6 +34,8 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
 
   return (
     <div>
+      {/* A wedding or event's gig belongs under Wedding bookings in the menu, not Venue bookings. */}
+      {booking.eventId && <NavSection href="/events" />}
       <BookingHeader booking={booking} />
       <BookingBanners booking={booking} arrival={arrival} />
 
