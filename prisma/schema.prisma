@@ -716,13 +716,20 @@ model Message {
   to        String
   subject   String   @default("")
   body      String
-  status    String // SENT | FAILED | NOT_SENT (no provider set up)
+  status    String // SENT | FAILED | NOT_SENT (no provider set up) | RETRYING (failed, will be tried again)
   provider  String   @default("")
   error     String   @default("")
   createdAt DateTime @default(now())
+  // A failed email or text is tried again with backoff (src/lib/message-retry.ts). attempts counts the tries so
+  // far; nextAttemptAt is when the next is due while it's RETRYING. retryPayload is the provider's request to
+  // send it again (never the keys), kept only while it's RETRYING and cleared once it's sent or given up.
+  attempts      Int       @default(1)
+  nextAttemptAt DateTime?
+  retryPayload  Json?
 
   @@index([agencyId, createdAt])
   @@index([createdAt]) // the Owner area's message log, across every business
+  @@index([status, nextAttemptAt]) // the retry job's due messages
 }
 
 // A regular weekly music slot at a venue, e.g. "Mondays 19:00-21:00, solo".

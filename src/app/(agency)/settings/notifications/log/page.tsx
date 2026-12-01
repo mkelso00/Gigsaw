@@ -11,7 +11,9 @@ export default async function MessageLog() {
   const user = await requireAdmin();
   const [settings, messages] = await Promise.all([
     getSettings(user.agencyId!),
-    prisma.message.findMany({ where: { agencyId: user.agencyId }, orderBy: { createdAt: "desc" }, take: 100 }),
+    prisma.message.findMany({
+    // What's kept to send a failed message again holds its links in full: never loaded for a page.
+    omit: { retryPayload: true }, where: { agencyId: user.agencyId }, orderBy: { createdAt: "desc" }, take: 100 }),
   ]);
   return (
     <SettingsPage title="Message log" back={{ href: "/settings/notifications", label: "Notifications" }}>

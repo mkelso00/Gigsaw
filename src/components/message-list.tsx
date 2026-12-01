@@ -21,6 +21,7 @@ const KIND: Record<string, string> = {
 const STATUS: Record<string, [string, string]> = {
   SENT: ["Sent", "bg-emerald-50 text-emerald-800"],
   FAILED: ["Failed", "bg-rose-50 text-rose-800"],
+  RETRYING: ["Failed, trying again", "bg-amber-50 text-amber-800"],
   NOT_SENT: ["Not sent, no provider", "bg-ink-100 text-ink-600"],
 };
 
@@ -30,7 +31,7 @@ export function MessageList({
   timezone,
   showAgency,
 }: {
-  messages: (Message & { agency?: { name: string } | null })[];
+  messages: (Omit<Message, "retryPayload"> & { agency?: { name: string } | null })[];
   timezone: string;
   showAgency?: boolean;
 }) {
@@ -56,6 +57,10 @@ export function MessageList({
                 {m.body}
               </div>
               {m.error && <p className="mt-2 text-xs text-rose-700">Error: {m.error}</p>}
+              {m.attempts > 1 && <p className="mt-1 text-xs text-ink-500">Tried {m.attempts} times.</p>}
+              {m.status === "RETRYING" && m.nextAttemptAt && (
+                <p className="mt-1 text-xs text-ink-500">Trying again at {formatDateTime(m.nextAttemptAt, timezone)}.</p>
+              )}
             </details>
           </li>
         );

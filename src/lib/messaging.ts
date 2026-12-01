@@ -1,6 +1,9 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { env } from "@/server/env";
+import { log } from "@/server/log";
 import { prisma } from "./db";
+import { isTransient, MAX_RETRY_ATTACHMENT_BYTES, NO_RETRY_KINDS, nextRetryAt, PermanentSendError, ProviderError } from "./message-retry";
 import { contactLines, readEmailDesign, type EmailLook } from "./email-design";
 import { fromWithName, normalisePhone, redactLinks, renderEmail, type EmailContent } from "./message-format";
 import { pushTo, type PushPayload } from "./push";
@@ -8,6 +11,10 @@ import { pushTo, type PushPayload } from "./push";
 // Sends emails (Resend) and texts (Twilio) when their keys are set in the environment (read in src/server/env.ts),
 // and records every message in the Message table either way. With no provider set up,
 // messages are kept as NOT_SENT so they can still be read in the Outbox.
+//
+// An email or text that fails for a reason that may pass (the provider down or busy, a timeout) is kept as
+// RETRYING and sent again by the scheduler (runMessageRetries), with backoff, until it goes or gives up
+// (src/lib/message-retry.ts). What's needed to send it again is kept only until then, never the provider's keys.
 //
 //   Email: RESEND_API_KEY, MAIL_FROM (e.g. "Gigsaw <bookings@send.gigsaw.live>")
 //   Texts: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (e.g. +447700900000)
@@ -36,7 +43,15 @@ type Base = {
   kind: MessageKind;
   agencyId?: string | null;
   bookingId?: string | null;
+  /**
+   * Try again later if it fails for a reason that may pass (the default). Pass false where someone is
+   * waiting on the answer and told to try again themselves, so it isn't sent twice.
+   */
+  retry?: boolean;
 };
+
+/** What's kept to send a failed email or text again: the provider's request, without its keys. */
+type RetryPayload = { channel: "EMAIL"; body: Record<string, unknown> } | { channel: "SMS"; body: Record<string, string> };
 
 export function emailConfigured() {
   return !!env().email;
@@ -56,7 +71,7 @@ async function post(url: string, init: RequestInit) {
   const t = setTimeout(() => ctrl.abort(), 10_000);
   try {
     const res = await fetch(url, { ...init, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw new ProviderError(res.status, `${res.status} ${(await res.text()).slice(0, 300)}`);
   } finally {
     clearTimeout(t);
   }
@@ -71,16 +86,19 @@ async function record(
   },
   send: (() => Promise<void>) | null,
   provider: string,
+  retryWith?: RetryPayload | null,
 ) {
   let status = "NOT_SENT";
   let error = "";
+  let nextAttemptAt: Date | null = null;
   if (send) {
     try {
       await send();
       status = "SENT";
     } catch (e) {
-      status = "FAILED";
       error = e instanceof Error ? e.message : String(e);
+      nextAttemptAt = retryWith && m.retry !== false && !NO_RETRY_KINDS.includes(m.kind) && isTransient(e) ? nextRetryAt(1) : null;
+      status = nextAttemptAt ? "RETRYING" : "FAILED";
     }
   }
   await prisma.message.create({
@@ -96,6 +114,7 @@ async function record(
       status,
       provider: send ? provider : "",
       error: redactLinks(error),
+      ...(nextAttemptAt && retryWith ? { nextAttemptAt, retryPayload: retryWith as Prisma.InputJsonValue } : {}),
     },
   });
   return status;
@@ -181,61 +200,123 @@ export async function sendEmail(
   // emails (password resets, welcomes) keep the name in MAIL_FROM.
   const from = provider ? fromWithName(provider.from, env().mailFromAddress, biz?.name) : "";
   const tooBig = attachedBytes > MAX_ATTACHMENT_BYTES;
+  const request = {
+    from,
+    to: [to],
+    subject: m.subject,
+    text,
+    html,
+    ...(replyTo && isEmail(replyTo) ? { reply_to: replyTo } : {}),
+    // Resend takes each file as base64.
+    ...(attachments.length
+      ? {
+          attachments: attachments.map((a) => ({
+            filename: a.filename,
+            content: Buffer.from(a.content).toString("base64"),
+            ...(a.contentType ? { content_type: a.contentType } : {}),
+          })),
+        }
+      : {}),
+  };
   const send = provider
     ? async () => {
-        if (tooBig) throw new Error(`The attachments are too large to email (${attachments.map(attachmentLine).join(", ")}).`);
-        await post("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${provider.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from,
-            to: [to],
-            subject: m.subject,
-            text,
-            html,
-            ...(replyTo && isEmail(replyTo) ? { reply_to: replyTo } : {}),
-            // Resend takes each file as base64.
-            ...(attachments.length
-              ? {
-                  attachments: attachments.map((a) => ({
-                    filename: a.filename,
-                    content: Buffer.from(a.content).toString("base64"),
-                    ...(a.contentType ? { content_type: a.contentType } : {}),
-                  })),
-                }
-              : {}),
-          }),
-        });
+        if (tooBig) throw new PermanentSendError(`The attachments are too large to email (${attachments.map(attachmentLine).join(", ")}).`);
+        await postEmail(provider.apiKey, request);
       }
     : null;
   // The Outbox lists what was attached (names and sizes), so it's clear later what went.
   const body = attachments.length ? `${text}\n\nAttached: ${attachments.map(attachmentLine).join(", ")}` : text;
-  return record({ ...m, channel: "EMAIL", to, body }, send, "resend");
+  // Big attachments aren't kept for a retry: that email is tried once.
+  const retryWith: RetryPayload | null = attachedBytes <= MAX_RETRY_ATTACHMENT_BYTES ? { channel: "EMAIL", body: request } : null;
+  return record({ ...m, channel: "EMAIL", to, body }, send, "resend", retryWith);
 }
 
 export async function sendSms(m: Base & { to: string; text: string }) {
   const to = normalisePhone(m.to);
   if (!to) return "SKIPPED";
   const twilio = env().sms;
-  const send = twilio
-    ? () =>
-        post(`https://api.twilio.com/2010-04-01/Accounts/${twilio.accountSid}/Messages.json`, {
-          method: "POST",
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString("base64")}`,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            To: to,
-            From: twilio.from,
-            Body: m.text,
-          }).toString(),
-        })
-    : null;
-  return record({ ...m, channel: "SMS", to, body: m.text }, send, "twilio");
+  const request = { To: to, From: twilio?.from ?? "", Body: m.text };
+  const send = twilio ? () => postSms(twilio, request) : null;
+  return record({ ...m, channel: "SMS", to, body: m.text }, send, "twilio", { channel: "SMS", body: request });
+}
+
+function postEmail(apiKey: string, request: Record<string, unknown>) {
+  return post("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
+function postSms(twilio: { accountSid: string; authToken: string }, request: Record<string, string>) {
+  return post(`https://api.twilio.com/2010-04-01/Accounts/${twilio.accountSid}/Messages.json`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString("base64")}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(request).toString(),
+  });
+}
+
+/** Send one kept message again, with the keys set up now. Throws as the first send did. */
+async function resend(payload: RetryPayload) {
+  if (payload.channel === "EMAIL") {
+    const provider = env().email;
+    if (!provider) throw new PermanentSendError("Email is no longer set up, so it can't be sent again.");
+    return postEmail(provider.apiKey, payload.body);
+  }
+  const twilio = env().sms;
+  if (!twilio) throw new PermanentSendError("Texts are no longer set up, so it can't be sent again.");
+  // Sent from the number set up now, in case it has changed.
+  return postSms(twilio, { ...payload.body, From: twilio.from });
+}
+
+/** How long a run holds a message it's sending, so another run (or server) doesn't send it at the same time. */
+const CLAIM_MS = 10 * 60_000;
+
+/**
+ * Send again the failed emails and texts that are due (scheduler, every minute). Each is claimed first, so
+ * it's sent once however many runs overlap. Sent: SENT, and what was kept to send it is cleared. Failed
+ * again: tried later, or after the last try (or a failure that won't pass) FAILED, and cleared.
+ */
+export async function runMessageRetries(now = new Date(), limit = 50) {
+  const due = await prisma.message.findMany({
+    where: { status: "RETRYING", nextAttemptAt: { lte: now } },
+    orderBy: { nextAttemptAt: "asc" },
+    take: limit,
+    select: { id: true, attempts: true, nextAttemptAt: true, retryPayload: true },
+  });
+  let sent = 0;
+  let failed = 0;
+  let waiting = 0;
+  for (const msg of due) {
+    const claimed = await prisma.message.updateMany({
+      where: { id: msg.id, status: "RETRYING", nextAttemptAt: msg.nextAttemptAt },
+      data: { nextAttemptAt: new Date(now.getTime() + CLAIM_MS) },
+    });
+    if (!claimed.count) continue;
+    const attempts = msg.attempts + 1;
+    const done = { retryPayload: Prisma.DbNull, nextAttemptAt: null, attempts };
+    try {
+      if (!msg.retryPayload) throw new PermanentSendError("Nothing was kept to send it again.");
+      await resend(msg.retryPayload as unknown as RetryPayload);
+      await prisma.message.update({ where: { id: msg.id }, data: { ...done, status: "SENT", error: "" } });
+      sent++;
+    } catch (e) {
+      const error = redactLinks(e instanceof Error ? e.message : String(e));
+      const next = isTransient(e) ? nextRetryAt(attempts, now) : null;
+      if (next) {
+        await prisma.message.update({ where: { id: msg.id }, data: { attempts, nextAttemptAt: next, error } });
+        waiting++;
+      } else {
+        await prisma.message.update({ where: { id: msg.id }, data: { ...done, status: "FAILED", error } });
+        log.warn("Message gave up after retrying", { messageId: msg.id, attempts });
+        failed++;
+      }
+    }
+  }
+  return { sent, failed, waiting };
 }
 
 /**

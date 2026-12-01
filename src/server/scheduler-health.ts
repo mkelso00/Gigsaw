@@ -18,6 +18,7 @@ const SCHEDULER_JOBS = [
   "monthly-billing",
   "pay-run",
   "calendar-sync",
+  "message-retries",
 ] as const;
 export type SchedulerJob = (typeof SCHEDULER_JOBS)[number];
 

@@ -74,6 +74,8 @@ export async function sendTestEmail(_: FormState): Promise<FormState> {
     const business = s.agencyName || s.agency.name;
     const status = await sendEmail({
       kind: "ENQUIRY",
+      // A preview the user is waiting on: tried once.
+      retry: false,
       agencyId: user.agencyId!,
       to: user.email,
       replyTo: s.agencyEmail,

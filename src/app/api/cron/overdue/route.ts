@@ -9,6 +9,7 @@ import { runBillingReminders, runXeroPaymentChecks } from "@/lib/monthly-billing
 import { runPayDetailsChase } from "@/lib/pay-details-chase";
 import { runPayRunReminders } from "@/lib/pay-run-server";
 import { runProposalChasers } from "@/lib/proposal-chasers";
+import { runMessageRetries } from "@/lib/messaging";
 import { runReminders } from "@/lib/reminders";
 import { env } from "@/server/env";
 import { withHeartbeat } from "@/server/scheduler-health";
@@ -20,7 +21,7 @@ import { runJobsAsLeader } from "@/server/scheduler-lock";
 // "Authorization: Bearer <secret>". Runs count towards the scheduler heartbeat.
 //
 // Each job runs on its own, so one failing doesn't stop the rest. The reply lists every job:
-//   { ok, jobs: { overdue, reminders, eventEmails, proposalChasers, actInvoices, payDetailsChase, actBillsXero, monthlyBilling, payRun, calendarSync }, each { ok, ms, result | error } }
+//   { ok, jobs: { overdue, reminders, eventEmails, proposalChasers, actInvoices, payDetailsChase, actBillsXero, monthlyBilling, payRun, calendarSync, messageRetries }, each { ok, ms, result | error } }
 // with status 200 when all of them worked and 500 when any failed (so the scheduler can alert on it).
 // They share the built-in scheduler's lock (src/server/scheduler-lock.ts): if a server is running
 // them right now, nothing runs and the reply is { ok: true, skipped: true, jobs: {} }.
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
     monthlyBilling: () => withHeartbeat("monthly-billing", async () => ({ ...(await runBillingReminders()), ...(await runXeroPaymentChecks()) })),
     payRun: () => withHeartbeat("pay-run", runPayRunReminders),
     calendarSync: () => withHeartbeat("calendar-sync", runCalendarSync),
+    messageRetries: () => withHeartbeat("message-retries", () => runMessageRetries()),
   });
   return NextResponse.json(run, { status: run.ok ? 200 : 500, headers: { "Cache-Control": "no-store" } });
 }

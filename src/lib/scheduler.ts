@@ -6,6 +6,7 @@ import { runActBillsToXero } from "./act-invoices-xero";
 import { runOverdueCheck } from "./alerts";
 import { runCalendarSync } from "./calendar-sync/job";
 import { runEventMessages } from "./events";
+import { runMessageRetries } from "./messaging";
 import { runBillingReminders, runXeroPaymentChecks } from "./monthly-billing-server";
 import { runPayDetailsChase } from "./pay-details-chase";
 import { runPayRunReminders } from "./pay-run-server";
@@ -19,7 +20,7 @@ let running = false;
 /**
  * Check for overdue arrivals, due gig reminders, wedding/event emails, proposal reminders, acts' invoices (with the weekly pay details
  * reminder and, where it's on, sending them to Xero), the monthly billing reminders and the Monday pay run email every minute, and catch up
- * connected calendars. Overlapping
+ * connected calendars, and send again emails and texts that failed. Overlapping
  * runs are skipped. Each job's last success is recorded for the health check (schedulerHealth).
  */
 export function startScheduler() {
@@ -84,6 +85,13 @@ export function startScheduler() {
       if (r.sent) log.info("Weekly pay run reminders sent", { job: "pay-run", sent: r.sent });
     } catch (e) {
       log.error("Weekly pay run reminders failed", { job: "pay-run", err: e });
+    }
+    // Failed emails and texts that are due another try (src/lib/message-retry.ts).
+    try {
+      const r = await withHeartbeat("message-retries", () => runMessageRetries());
+      if (r.sent || r.failed) log.info("Failed messages tried again", { job: "message-retries", ...r });
+    } catch (e) {
+      log.error("Trying failed messages again failed", { job: "message-retries", err: e });
     }
     // Last, and time-boxed inside, so slow calendar providers never delay the jobs above.
     try {

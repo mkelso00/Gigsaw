@@ -200,7 +200,7 @@ export async function sendContract(user: { id: string; agencyId: string }, targe
           outro: `Questions? Reply to this email to reach ${agent?.name ?? brand}.`,
         },
       });
-  return { contract, sent: status === "SENT" || status === "NOT_SENT", resent: !!open };
+  return { contract, sent: status === "SENT" || status === "NOT_SENT" || status === "RETRYING", resent: !!open };
 }
 
 /**

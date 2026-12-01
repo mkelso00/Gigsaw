@@ -323,6 +323,8 @@ export async function sendPayRunRecords(
   const status = await sendEmail({
     kind: "PAY_RUN",
     agencyId,
+    // Someone is waiting on this and told to try again if it fails, so it isn't also tried again later.
+    retry: false,
     to,
     replyTo: settings.agencyEmail,
     subject: title,
