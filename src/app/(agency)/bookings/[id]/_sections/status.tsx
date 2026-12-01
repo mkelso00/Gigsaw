@@ -3,7 +3,8 @@ import { resendOffer, setBookingStatus } from "@/actions/bookings";
 import { CopyField } from "@/components/client-bits";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { appUrl } from "@/lib/messaging";
-import { BOOKING_STATUSES, BOOKING_STATUS_LABELS } from "@/lib/constants";
+import { statusChoices } from "@/domain/bookings/status";
+import { BOOKING_STATUS_LABELS } from "@/lib/constants";
 import { formatDateTime } from "@/lib/time";
 import type { BookingPageData, BookingView } from "../_data";
 
@@ -23,7 +24,8 @@ export function StatusSection({
       <h2 className="section-title mb-3">Status</h2>
       <ActionForm action={setBookingStatus.bind(null, booking.id)} className="flex flex-wrap gap-2">
         <select name="status" defaultValue={booking.status} className="input min-w-0 flex-1">
-          {BOOKING_STATUSES.map((s) => (
+          {/* Only the changes the status rules allow from here (src/domain/bookings/status.ts). */}
+          {statusChoices(booking.status, booking).map((s) => (
             <option key={s} value={s}>
               {BOOKING_STATUS_LABELS[s]}
             </option>

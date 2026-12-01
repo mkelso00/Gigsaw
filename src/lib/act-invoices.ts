@@ -1,4 +1,5 @@
 import "server-only";
+import { settlesNow } from "@/domain/bookings/status";
 import { Prisma } from "@prisma/client";
 import { log } from "@/server/log";
 import {
@@ -445,7 +446,7 @@ export async function payActInvoices(agencyId: string, ids: string[], now = new 
         payments.push(payment);
         activity.push({ entityId: b.id, action: "payment sent", detail: `${formatMoney(owed, b.currency)} for ${inv.number}` });
         const after = outstanding({ ...b, payments: [...b.payments, payment] });
-        if (b.status === "CONFIRMED" && b.setStart < now && after.toCollect === 0 && after.toPay === 0) {
+        if (settlesNow(b, after, now)) {
           settled.push(b.id);
           activity.push({ entityId: b.id, action: "settled", detail: "paid in and out" });
         }

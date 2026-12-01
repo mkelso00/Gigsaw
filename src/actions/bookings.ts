@@ -8,7 +8,8 @@ import { syncActInvoicePaid } from "@/lib/act-invoices";
 import { notifyClientOfArrival } from "@/lib/alerts";
 import { notifyArtistIfChanged, notifyArtistsOfNewGigs, snapshotOf } from "@/lib/notify";
 import { requireAdmin, requireStaff, type AgencyUser } from "@/lib/auth";
-import { addClientContact, createBookingWithReference, needsAct, parseBookingForm } from "@/lib/bookings";
+import { addClientContact, createBookingWithReference, parseBookingForm } from "@/lib/bookings";
+import { checkStatusChange, reopensTime } from "@/domain/bookings/status";
 import { personName } from "@/lib/person-name";
 import { queueCalendarSync } from "@/lib/calendar-sync/queue";
 import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, CHECK_IN_KINDS, LIVE_STATUSES, PAYMENT_KINDS, type BookingStatus } from "@/lib/constants";
@@ -89,6 +90,8 @@ export async function updateBooking(bookingId: string, _: FormState, form: FormD
     const { newClientContact, ...data } = await parseBookingForm(form, settings, user.agencyId, { inEvent: !!old.eventId, requireVenue: !!old.venueId });
     // Only a different act is checked for signing up: the act already on the booking stays, whatever else changes.
     const gate = data.artistId && data.artistId !== old.artistId ? await signupGate(user, [data.artistId], confirmed(form)) : { hold: null, overridden: [] };
+    const statusCheck = checkStatusChange(old.status, data.status, { artistId: data.artistId, eventId: old.eventId, setStart: data.setStart });
+    if (!statusCheck.ok) throw new FormError(statusCheck.reason);
     const hold = mergeHolds(gate.hold, await clashCheck(user, form, data, settings.changeoverMinutes, bookingId));
     const alsoChange = await venueChangeFor(old, data, form);
     // Copying to other bookings always asks first. One box covers that and any double booking warning,
@@ -171,9 +174,21 @@ export async function setBookingStatus(bookingId: string, _: FormState, form: Fo
     const status = oneOf(str(form, "status"), BOOKING_STATUSES, "PENDING");
     const before = await ownBooking(user, bookingId);
     if (before.status === status) return { ok: "No change." };
-    if (!before.artistId && needsAct(status, !!before.eventId))
-      throw new FormError(`Add an act first (Edit), then set it to ${BOOKING_STATUS_LABELS[status]}.`);
-    await prisma.booking.update({ where: { id: bookingId }, data: { status, ...offerResetFor(before, { status }) } });
+    // One rulebook for what a status can change to (src/domain/bookings/status.ts).
+    const check = checkStatusChange(before.status, status, before);
+    if (!check.ok) throw new FormError(check.reason);
+    // Back from an enquiry or a cancellation: the act may have been booked elsewhere meanwhile.
+    if (reopensTime(before.status, status)) {
+      const settings = await getSettings(user.agencyId);
+      const hold = await clashCheck(user, form, { ...before, status }, settings.changeoverMinutes, bookingId);
+      if (hold) return hold;
+    }
+    // Changed only if it's still in the status it was read in, so two changes at once can't both apply.
+    const done = await prisma.booking.updateMany({
+      where: { id: bookingId, agencyId: user.agencyId, status: before.status },
+      data: { status, ...offerResetFor(before, { status }) },
+    });
+    if (!done.count) throw new FormError("Someone else changed this booking's status just now. Check the page and try again.");
     queueCalendarSync(bookingId);
     await logActivity(
       user,
