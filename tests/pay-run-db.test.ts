@@ -241,7 +241,7 @@ describeDb("weekly pay run (database)", () => {
   it("settles a gig paid both ways, and undo puts it back", async () => {
     const act = await makeAct("Settle Act", { bankAccountName: "SETTLE" });
     const { booking } = await gigWithInvoice(act.id, at("2026-06-02T19:00:00Z"), {
-      payments: { create: { direction: "IN", kind: "BALANCE", amountMinor: 90_000, paidAt: at("2026-06-02T12:00:00Z") } },
+      payments: { create: { direction: "IN", currency: "GBP", kind: "BALANCE", amountMinor: 90_000, paidAt: at("2026-06-02T12:00:00Z") } },
     });
     const row = (await week()).payees.find((p) => p.name === "Settle Act")!;
     await actions.payPayees(WEEK, empty, form({ payee: row.key, ...rowFields(row) }));
@@ -255,7 +255,7 @@ describeDb("weekly pay run (database)", () => {
     const act = await makeAct("Other Way Act");
     const { booking } = await gigWithInvoice(act.id, at("2026-06-02T20:00:00Z"));
     await prisma.payment.create({
-      data: { bookingId: booking.id, direction: "OUT", kind: "SETTLEMENT", amountMinor: 60_000, paidAt: new Date(), note: "Bank transfer" },
+      data: { bookingId: booking.id, direction: "OUT", currency: "GBP", kind: "SETTLEMENT", amountMinor: 60_000, paidAt: new Date(), note: "Bank transfer" },
     });
     await invoices.syncActInvoicePaid([booking.id]);
     const row = (await week()).payees.find((p) => p.name === "Other Way Act")!;

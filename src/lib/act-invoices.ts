@@ -440,6 +440,7 @@ export async function payActInvoices(agencyId: string, ids: string[], now = new 
           direction: "OUT",
           kind: "SETTLEMENT",
           amountMinor: owed,
+          currency: b.currency,
           paidAt: zonedToUtc(localDateKey(now, b.timezone), "12:00", b.timezone),
           note: paymentNoteFor(inv.number),
         };

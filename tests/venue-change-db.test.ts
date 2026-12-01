@@ -344,7 +344,7 @@ describeDb("copying a booking's changes to the venue's other bookings (database)
     const source = await gig(wedGmt);
     const plain = await gig(wedBst, { dealType: "STANDARD_COMMISSION", artistFeeMinor: null });
     const paid = await gig(wedBst);
-    await prisma.payment.create({ data: { bookingId: paid.id, direction: "IN", kind: "DEPOSIT", amountMinor: 5000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: paid.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 5000, paidAt: new Date() } });
     const euros = await gig(wedBst, { currency: "EUR" });
     const { plan, confirm } = await save(source, { fee: "250.00", artistFee: "180.00" }, "ALL");
     expect(plan.change.labels).toEqual(["sale", "cost"]);

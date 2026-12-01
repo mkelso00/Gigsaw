@@ -147,7 +147,7 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
     await prisma.payment.create({
       data: {
         bookingId: (await prisma.booking.findFirstOrThrow({ where: { eventId: e.id } })).id,
-        direction: "IN",
+        direction: "IN", currency: "GBP",
         kind: "DEPOSIT",
         amountMinor: 25_000,
         paidAt: new Date(),
@@ -203,7 +203,7 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
 
   it("3 months out with everything in: Lucy hears all is in hand, and the balance reminder is looked at once and not sent", async () => {
     const { e, b, coupleEmail } = await wedding(80, { plannerDone: true });
-    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "BALANCE", amountMinor: 100_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "BALANCE", amountMinor: 100_000, paidAt: new Date() } });
     await run();
     expect(to(coupleEmail)).toHaveLength(0);
     const [summary] = to(lucyEmail).filter((m) => m.subject.startsWith(e.name));
@@ -217,10 +217,10 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
   it("3 months out on a deposit plan: reminds only of what's owed to the business, never the act's part", async () => {
     // Paid in cash to the act on the day: the business's part is £400, all paid, so no reminder although £600 is still to go to the act.
     const paid = await wedding(85, { payPlan: "DEPOSIT_CASH", plannerDone: true });
-    await prisma.payment.create({ data: { bookingId: paid.b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 40_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: paid.b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 40_000, paidAt: new Date() } });
     // By transfer, with £150 of the deposit still owed to the business.
     const owing = await wedding(86, { payPlan: "DEPOSIT_TRANSFER", plannerDone: true });
-    await prisma.payment.create({ data: { bookingId: owing.b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 25_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: owing.b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 25_000, paidAt: new Date() } });
     await run();
     expect(to(paid.coupleEmail)).toHaveLength(0);
     const [mail] = to(owing.coupleEmail);
@@ -372,7 +372,7 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
     await prisma.payment.create({
       data: {
         bookingId: (await prisma.booking.findFirstOrThrow({ where: { eventId: e.id } })).id,
-        direction: "IN",
+        direction: "IN", currency: "GBP",
         kind: "BALANCE",
         amountMinor: 100_000,
         paidAt: new Date(),

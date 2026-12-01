@@ -92,6 +92,9 @@ export async function updateBooking(bookingId: string, _: FormState, form: FormD
     const gate = data.artistId && data.artistId !== old.artistId ? await signupGate(user, [data.artistId], confirmed(form)) : { hold: null, overridden: [] };
     const statusCheck = checkStatusChange(old.status, data.status, { artistId: data.artistId, eventId: old.eventId, setStart: data.setStart });
     if (!statusCheck.ok) throw new FormError(statusCheck.reason);
+    // Payments are in the booking's currency: changing it would read every amount paid in another currency.
+    if (data.currency !== old.currency && (await prisma.payment.count({ where: { bookingId } })))
+      throw new FormError(`This booking has payments in ${old.currency}, so its currency can't change. Remove the payments first, or keep it in ${old.currency}.`);
     const hold = mergeHolds(gate.hold, await clashCheck(user, form, data, settings.changeoverMinutes, bookingId));
     const alsoChange = await venueChangeFor(old, data, form);
     // Copying to other bookings always asks first. One box covers that and any double booking warning,
@@ -368,7 +371,7 @@ export async function addPayment(bookingId: string, _: FormState, form: FormData
     if (amountMinor <= 0) throw new FormError("Amount must be more than zero");
     const date = str(form, "paidAt") || localDateKey(new Date(), booking.timezone);
     await prisma.payment.create({
-      data: { bookingId, direction, kind, amountMinor, paidAt: zonedToUtc(date, "12:00", booking.timezone), note: str(form, "note") },
+      data: { bookingId, direction, kind, amountMinor, currency: booking.currency, paidAt: zonedToUtc(date, "12:00", booking.timezone), note: str(form, "note") },
     });
     // Paying the act by hand here counts towards their invoice, so there's one record of what they've had.
     if (direction === "OUT") await syncActInvoicePaid([bookingId]);

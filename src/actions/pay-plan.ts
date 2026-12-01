@@ -50,8 +50,8 @@ export async function markPaidDirect(bookingId: string, _: FormState): Promise<F
     const how = b.event.payPlan === "DEPOSIT_CASH" ? "in cash" : "by bank transfer";
     const paidAt = new Date();
     await prisma.$transaction([
-      prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "BALANCE", amountMinor: left, paidAt, note: DIRECT_NOTE } }),
-      prisma.payment.create({ data: { bookingId: b.id, direction: "OUT", kind: "SETTLEMENT", amountMinor: left, paidAt, note: DIRECT_NOTE } }),
+      prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "BALANCE", amountMinor: left, currency: b.currency, paidAt, note: DIRECT_NOTE } }),
+      prisma.payment.create({ data: { bookingId: b.id, direction: "OUT", kind: "SETTLEMENT", amountMinor: left, currency: b.currency, paidAt, note: DIRECT_NOTE } }),
     ]);
     await syncActInvoicePaid([b.id]);
     // Money in from the couple: it may be what books the wedding (src/lib/secure-event.ts).

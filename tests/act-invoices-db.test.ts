@@ -125,7 +125,7 @@ describeDb("act invoices (database)", () => {
     const cancelled = await makeGig(act.id, 2, { status: "CANCELLED" });
     const demo = await makeGig(act.id, 2, { demo: true });
     const old = await makeGig(act.id, 40 * 24);
-    const paid = await makeGig(act.id, 2, { payments: { create: { direction: "OUT", kind: "SETTLEMENT", amountMinor: 60_000, paidAt: new Date() } } });
+    const paid = await makeGig(act.id, 2, { payments: { create: { direction: "OUT", currency: "GBP", kind: "SETTLEMENT", amountMinor: 60_000, paidAt: new Date() } } });
     await lib.runActInvoices();
     for (const b of [cancelled, demo, old, paid]) expect(await live(b.id)).toBeNull();
     // Older gigs can be made by hand from Pay acts.
@@ -199,7 +199,7 @@ describeDb("act invoices (database)", () => {
     const { markActInvoicesPaid } = await import("@/actions/act-invoices");
     const act = await makeAct("Paid Act", { vatRegistered: true, vatNumber: "GB1" });
     // The customer has paid in full already, so paying the act settles it.
-    const b = await makeGig(act.id, 2, { payments: { create: { direction: "IN", kind: "BALANCE", amountMinor: 113_185, paidAt: new Date() } } });
+    const b = await makeGig(act.id, 2, { payments: { create: { direction: "IN", currency: "GBP", kind: "BALANCE", amountMinor: 113_185, paidAt: new Date() } } });
     await lib.issueActInvoice(b.id);
     const inv = (await live(b.id))!;
     const f = form({ id: [inv.id] });

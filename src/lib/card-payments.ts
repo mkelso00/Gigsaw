@@ -119,7 +119,7 @@ function payTarget(link: FullPayLink) {
     const d = owed.deal;
     const where = b.venue ? ` at ${b.venue.name}${b.venue.city ? `, ${b.venue.city}` : ""}` : "";
     const day = formatDate(b.arriveBy, b.timezone);
-    const gigs: PayGig[] = [b];
+    const gigs: (PayGig & { currency: string })[] = [b];
     const lines: [string, number][] = [[`Performance by ${actFor(b)}${where} on ${day}${b.eventName ? ` (${b.eventName})` : ""}`, d.grossMinor]];
     if (d.bookingFeeMinor) lines.push(["Booking fee", d.bookingFeeMinor]);
     return {
@@ -146,7 +146,7 @@ function payTarget(link: FullPayLink) {
     };
   }
   const e = link.event!;
-  const gigs: PayGig[] = e.bookings;
+  const gigs: (PayGig & { currency: string })[] = e.bookings;
   // The event's money in all, from the ledger: the same sums as the event page and the customer's invoice.
   const sums = addUp(e.bookings);
   const lines: [string, number][] = e.bookings.map((b) => [actFor(b), dealBreakdown(b).grossMinor]);
@@ -200,6 +200,7 @@ const UNMATCHED_REASONS = {
   NOT_CONNECTED: "It was paid into a Stripe account that's no longer connected to Gigsaw.",
   NO_LINK: "The payment link, or the booking or event it was for, was deleted before the payment came in.",
   NO_BOOKINGS: "There were no bookings left on the link to put it against.",
+  WRONG_CURRENCY: "It was paid in a different currency from the booking, so it can't count towards what's owed as it is.",
 } as const;
 
 const paymentIntentOf = (pi: string | { id: string } | null | undefined) => (typeof pi === "string" ? pi : (pi?.id ?? ""));
@@ -258,6 +259,8 @@ export async function recordCardPayment(s: CheckoutSession, accountId: string): 
   }
   const amount = s.amount_total;
   const currency = s.currency.toUpperCase();
+  // Money in one currency never counts against amounts owed in another (e.g. the booking's currency was changed after the link was opened).
+  if (gigs.some((g) => g.currency !== currency)) return keepUnmatched(s, accountId, agency.id, "WRONG_CURRENCY");
   const paidAt = new Date();
   const parts = allocate(t.kind, amount, gigs);
   const money = formatMoney(amount, currency);
@@ -284,6 +287,7 @@ export async function recordCardPayment(s: CheckoutSession, accountId: string): 
           direction: "IN",
           kind: p.kind,
           amountMinor: p.amountMinor,
+          currency,
           paidAt,
           note: "Paid by card",
           cardPaymentId: card.id,

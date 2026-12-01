@@ -54,6 +54,7 @@ export async function markPaid(_: FormState, form: FormData): Promise<FormState>
           direction,
           kind: direction === "IN" ? "BALANCE" : "SETTLEMENT",
           amountMinor: amount,
+          currency: b.currency,
           paidAt: zonedToUtc(today, "12:00", b.timezone),
           note: "Marked paid from Payments",
         };

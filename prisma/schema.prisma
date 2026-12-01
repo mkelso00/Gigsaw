@@ -574,6 +574,9 @@ model Payment {
   direction     String // IN (from promoter) | OUT (paid to artist)
   kind          String       @default("BALANCE") // DEPOSIT | BALANCE | SETTLEMENT | EXPENSE | OTHER
   amountMinor   Int
+  // The currency the money was in: the booking's when it was logged. A booking's currency can't change once
+  // it has payments, so these always match it; kept so the amount can never be read in the wrong currency.
+  currency      String
   paidAt        DateTime
   note          String       @default("")
   createdAt     DateTime     @default(now())

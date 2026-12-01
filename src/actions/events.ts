@@ -253,6 +253,9 @@ export async function recordEventPayment(eventId: string, _: FormState, form: Fo
       orderBy: { setStart: "asc" },
     });
     if (!bookings.length) throw new FormError("Add an act first");
+    // One payment in one currency: it can't be shared across acts priced in different currencies.
+    if (new Set(bookings.map((b) => b.currency)).size > 1)
+      throw new FormError("The acts on this event are in different currencies, so record this payment on each act's booking instead.");
     const total = money(form, "amount", bookings[0].currency, "amount") ?? 0;
     if (total <= 0) throw new FormError("Enter the amount received");
     const kind = str(form, "kind") === "DEPOSIT" ? "DEPOSIT" : "BALANCE";
@@ -263,6 +266,7 @@ export async function recordEventPayment(eventId: string, _: FormState, form: Fo
       direction: "IN",
       kind: p.kind,
       amountMinor: p.amountMinor,
+      currency: bookings[0].currency,
       paidAt,
       note: note || "Payment for the whole event",
     }));
