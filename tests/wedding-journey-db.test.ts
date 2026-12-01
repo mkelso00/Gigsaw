@@ -255,13 +255,16 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
     expect(await claims(e.id)).toEqual(["ACT_DETAILS", "WEEK_TO_GO"]);
   });
 
-  it("after the day: thank you, with the review link", async () => {
-    const { coupleEmail } = await wedding(-1, { plannerDone: true });
+  it("after the day: thank you, with a link to rate the acts", async () => {
+    const { e, coupleEmail } = await wedding(-1, { plannerDone: true });
     await run();
     const [mail] = to(coupleEmail);
     expect(mail.subject).toBe("Congratulations, and thank you!");
     expect(mail.email.intro).toContain("thank you for booking Journey Band with us");
-    expect(mail.email.cta).toEqual({ label: "Leave us a review", url: "https://g.page/r/journey-test/review" });
+    // Our own review page (src/lib/reviews.ts), which then offers the business's review link.
+    const token = (await prisma.event.findUniqueOrThrow({ where: { id: e.id } })).reviewToken;
+    expect(token).toBeTruthy();
+    expect(mail.email.cta).toEqual({ label: "Rate your day", url: expect.stringMatching(new RegExp(`/r/${token}$`)) });
   });
 
   it("sends nothing to or about the couple while the wedding isn't secured (On hold or Enquiry only)", async () => {

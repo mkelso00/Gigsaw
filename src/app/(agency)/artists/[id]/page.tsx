@@ -6,6 +6,7 @@ import { resetCalendarToken, restoreArtist, setArtistLogin } from "@/actions/crm
 import { addActMember, addActPart, removeActMember, removeActPart } from "@/actions/people";
 import { arrivalDetail } from "@/components/arrival-panel";
 import { ActInvoicesCard } from "@/components/act-invoices-card";
+import { ActReviewsCard } from "@/components/act-reviews-card";
 import { AwayCard } from "@/components/away-card";
 import { PayDetailsCard } from "@/components/pay-details-card";
 import { CopyField } from "@/components/client-bits";
@@ -242,6 +243,7 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
             <h2 className="section-title mb-3">Past shows and arrival history</h2>
             {past.length === 0 ? <Empty>No past shows yet.</Empty> : <BookingTable rows={past} showArrival />}
           </section>
+          <ActReviewsCard artistId={artist.id} agencyId={user.agencyId} />
         </div>
 
         <div className="min-w-0 space-y-6">

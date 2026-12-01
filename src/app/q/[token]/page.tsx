@@ -30,6 +30,11 @@ import { formatDateTime, localDateKey } from "@/lib/time";
 import { RenderStamp } from "@/components/render-stamp";
 import { BrandMark } from "@/components/brand-mark";
 import { publicLogoUrl } from "@/lib/public-logo";
+import { quotesFor, ratingsFor } from "@/lib/reviews-server";
+import { RatingLine } from "@/components/stars";
+
+/** A long comment cut at a word, so one review doesn't take over the proposal. */
+const clip = (t: string, max = 280) => (t.length <= max ? t : `${t.slice(0, t.lastIndexOf(" ", max) > 200 ? t.lastIndexOf(" ", max) : max).trimEnd()}…`);
 
 // The customer's proposal: a private link (no login), made for their phone. It shows what's proposed,
 // when and where, and what they pay (the acts' prices, the booking fee and VAT), never what the
@@ -130,6 +135,11 @@ export default async function CustomerProposalPage({ params }: { params: Promise
   const cashAddress = (settings?.cashAddress ?? "").trim().replace(/\s*\n\s*/g, ", ");
   const note = choices.length ? payNoteText(q.payNote || settings?.payNote || "", { business: brand, cashAddress }) : "";
   const answering = !problem && choices.length > 0;
+  // What past customers made of each act (src/lib/reviews.ts): the rating, and one comment they said we could share.
+  const actIds = q.lines.flatMap((l) => (l.artistId ? [l.artistId] : []));
+  const [ratings, quotes] = await Promise.all([ratingsFor(q.agencyId, actIds), quotesFor(q.agencyId, actIds, 1)]);
+  const quotedOn = new Map<string, string>();
+  for (const l of q.lines) if (l.artistId && !quotedOn.has(l.artistId)) quotedOn.set(l.artistId, l.id);
 
   const paySection = (selectable: boolean) =>
     plans.length > 0 && (
@@ -240,10 +250,17 @@ export default async function CustomerProposalPage({ params }: { params: Promise
               <div className="min-w-0 flex-1">
                 {l.description && <div className="font-mono text-[10.5px] tracking-[0.12em] text-ink-500 uppercase">{l.description}</div>}
                 <div className="mt-0.5 font-semibold">{l.artist?.name ?? "Act to be confirmed"}</div>
+                {l.artistId && ratings.has(l.artistId) && <RatingLine summary={ratings.get(l.artistId)!} className="mt-0.5" />}
                 <div className="mt-1 text-sm text-ink-600">
                   {formatDay(l.date)} · {lineTimes(l)}
                 </div>
                 {linePlace(l) && <div className="text-sm text-ink-600">{linePlace(l)}</div>}
+                {l.artistId && quotedOn.get(l.artistId) === l.id && quotes.get(l.artistId)?.[0] && (
+                  <figure className="mt-2 border-l-2 border-amber-300 pl-3 text-sm" data-testid="act-quote">
+                    <blockquote className="whitespace-pre-line text-ink-800">&ldquo;{clip(quotes.get(l.artistId)![0].text)}&rdquo;</blockquote>
+                    <figcaption className="mt-0.5 text-xs text-ink-500">{quotes.get(l.artistId)![0].who}</figcaption>
+                  </figure>
+                )}
               </div>
               {/* A wedding the couple choose on shows its deposit and balance below, not each act's price. */}
               {!choices.length && <div className="shrink-0 text-right font-medium tabular-nums">{m(t.lines[i].grossMinor)}</div>}

@@ -32,7 +32,7 @@ export default async function WeddingSettings() {
               }
             >
               <div className="grid gap-4 p-5 sm:grid-cols-2">
-                <Field label="Review link" hint="Added to the thank-you email, e.g. your Google reviews page" className="sm:col-span-2">
+                <Field label="Review link" hint="After rating the acts, the couple are asked to review you here too, e.g. your Google reviews page" className="sm:col-span-2">
                   <input name="reviewLink" type="url" defaultValue={settings.reviewLink} placeholder="https://" className="input" />
                 </Field>
               </div>

@@ -70,6 +70,7 @@ model Agency {
   contractTemplates   ContractTemplate[]
   monthlyBills        MonthlyBill[]
   payRuns             PayRun[]
+  actReviews          ActReview[]
   xeroConnection      XeroConnection?
 }
 
@@ -342,6 +343,7 @@ model Artist {
   asked    AvailabilityReply[]
   quoted   QuoteLine[]
   invoices ActInvoice[]
+  reviews  ActReview[]
 
   @@index([agencyId, importRef])
   @@index([agencyId])
@@ -916,6 +918,8 @@ model Event {
   plannerToken  String?   @unique
   plannerSentAt DateTime?
   plannerDoneAt DateTime?
+  // The customer's private link to rate the acts, made when the thank-you email goes (src/lib/reviews.ts).
+  reviewToken   String?   @unique
   // Values for Settings.planExtraFields, by field id.
   planExtras    Json      @default("{}")
 
@@ -929,6 +933,7 @@ model Event {
   payLinks   PayLink[]
   enquiries  Enquiry[]
   quotes     Quote[]
+  reviews    ActReview[]
 
   @@index([agencyId, date])
   @@index([date]) // the every-minute event email check, across every business (runEventMessages)
@@ -1592,4 +1597,32 @@ model PayRun {
   updatedAt           DateTime  @updatedAt
 
   @@unique([agencyId, weekStart])
+}
+
+// A customer's rating of one act after their wedding or event, from the link in the thank-you email
+// (src/lib/reviews.ts). One per act per event: the customer can come back and change it. The stars count
+// towards the act's rating on its page and on proposals; the comment is shown to future customers only if
+// they said we could share it and staff haven't hidden it.
+model ActReview {
+  id        String    @id @default(cuid())
+  agencyId  String
+  agency    Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  eventId   String
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  artistId  String
+  artist    Artist    @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  rating    Int // 1 to 5 stars
+  comment   String    @default("")
+  // Who wrote it, as shown with the comment: the first name they gave.
+  name      String    @default("")
+  // They agreed we can show their comment (with their first name) to future customers.
+  canShare  Boolean   @default(false)
+  // Staff hid the comment from proposals. The stars still count.
+  hiddenAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([eventId, artistId])
+  @@index([artistId])
+  @@index([agencyId, createdAt])
 }
