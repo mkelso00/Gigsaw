@@ -27,6 +27,7 @@ export const TEAM_ALERTS = [
   { key: "QUOTE", label: "A proposal is accepted or declined", contexts: ["EVENTS", "GIGS"], pref: "QUOTE", people: "AGENT", inbox: "CONTEXT" },
   { key: "PAID", label: "A customer pays by card", contexts: ["EVENTS", "GIGS"], pref: "PAID", people: "AGENT", inbox: "CONTEXT" },
   { key: "PLANNER", label: "A couple fills in their planner", contexts: ["EVENTS"], pref: "PLANNER", people: "AGENT", inbox: "CONTEXT" },
+  { key: "REVIEW", label: "A customer rates the acts", contexts: ["EVENTS"], pref: "REVIEW", people: "AGENT", inbox: "CONTEXT" },
   { key: "CHECK_INS", label: "Wedding check-ins at 6 months, 3 months, 4 weeks", contexts: ["EVENTS"], pref: null, people: "AGENT", inbox: "CONTEXT" },
   { key: "ENQUIRY", label: "A new lead comes in", contexts: ["ALL"], pref: "ENQUIRY", people: "ENQUIRY", inbox: "BUSINESS" },
   { key: "BILLING", label: "Monthly billing reminders", contexts: ["ALL"], pref: null, people: "ADMINS", inbox: "BUSINESS" },

@@ -35,6 +35,7 @@ const PUBLIC = [
   "/api/stripe/connect-webhook",
   "/pay/",
   "/q/",
+  "/r/",
 ];
 
 export function middleware(req: NextRequest) {

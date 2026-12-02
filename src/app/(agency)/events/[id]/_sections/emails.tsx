@@ -163,10 +163,10 @@ export function AutoEmailsSection({
                         {who} · {state}
                       </span>
                       {s.kind === "THANKS" && !reviewLink.trim() && (
-                        <span className="block text-xs text-amber-700">
-                          No review link yet, so it won&apos;t ask for a review.{" "}
+                        <span className="block text-xs text-ink-500">
+                          It asks them to rate the acts. Add your Google or other review link so it&apos;s offered too.{" "}
                           <Link href="/settings/weddings" className="underline">
-                            Add one in Settings
+                            Add it in Settings
                           </Link>
                         </span>
                       )}

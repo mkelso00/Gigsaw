@@ -228,7 +228,7 @@ export const TEMPLATES: TemplateDef[] = [
     key: "THANKS",
     group: "CUSTOMERS",
     label: "Thank you",
-    hint: "Sent after a wedding or event, with your review link if you've set one.",
+    hint: "Sent after a wedding or event, asking them to rate the acts (then your review link, if you've set one).",
     example: { subject: "Thank you!", intro: "Hi {first_name}, thank you for having us at {event}. We hope you had a brilliant time." },
     placeholders: EVENT,
   },

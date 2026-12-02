@@ -21,6 +21,7 @@ import {
   type TaskKey,
 } from "./event-plan";
 import { appUrl, sendEmail, sendPush, sendSms } from "./messaging";
+import { ensureReviewToken, reviewUrl } from "./reviews-server";
 import { dealBreakdown, formatMoney, paymentTotals, type DealInput, type PaymentLike } from "./money";
 import { actName } from "./constants";
 import { messageFor } from "./message-templates";
@@ -480,10 +481,13 @@ export async function runPlanUpdates(now = new Date()) {
 
 async function sendThanks(e: FullEvent) {
   if (!e.customer?.email) return false;
-  const review = e.agency.settings?.reviewLink?.trim();
   const first = firstOf(e.customer.name);
   const t = tpl(e, "THANKS", first);
   const acts = [...new Set(actsOf(e).map((b) => b.artist.name))];
+  // With acts to rate, the button opens our own review page (src/lib/reviews.ts), which offers the business's
+  // review link (e.g. Google) once they've rated. With none, it goes straight to that link, as it always did.
+  const review = acts.length ? reviewUrl(e.reviewToken ?? (await ensureReviewToken(e.id))) : e.agency.settings?.reviewLink?.trim();
+  const others = isWedding(e) ? "other couples" : "other customers";
   await sendEmail({
     kind: "EVENT",
     agencyId: e.agencyId,
@@ -494,8 +498,12 @@ async function sendThanks(e: FullEvent) {
       brand: brandOf(e),
       title: isWedding(e) ? "Congratulations!" : "Thank you",
       intro: t.intro ?? `Hi ${first}, thank you for booking ${acts.length ? `${acts.join(", ")} ` : ""}with us. We hope it was a brilliant day.`,
-      cta: review ? { label: "Leave us a review", url: review } : undefined,
-      outro: review ? "If you have a minute, a review really helps other couples find us." : "We'd love to hear how it went: just reply to this email.",
+      cta: review ? { label: acts.length ? "Rate your day" : "Leave us a review", url: review } : undefined,
+      outro: review
+        ? acts.length
+          ? `It takes a minute, and it really helps ${others} choose.`
+          : `If you have a minute, a review really helps ${others} find us.`
+        : "We'd love to hear how it went: just reply to this email.",
     },
   });
   return true;
