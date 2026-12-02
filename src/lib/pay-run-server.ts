@@ -48,14 +48,17 @@ const invoiceInclude = {
       reference: true,
       setStart: true,
       timezone: true,
-      payments: { select: { direction: true, amountMinor: true } },
+      payments: { select: { direction: true, amountMinor: true, note: true } },
       lineup: { select: { change: true, person: { select: { firstName: true, surname: true, alias: true } } } },
+      // Its live invoices: one per share when the act's pay is split.
+      actInvoices: { where: { status: { not: "VOID" } }, select: { id: true, number: true, seq: true, totalMinor: true } },
     },
   },
 } satisfies Prisma.ActInvoiceInclude;
 
 export type PayRunInvoice = Prisma.ActInvoiceGetPayload<{ include: typeof invoiceInclude }> & {
-  payments: { direction: string; amountMinor: number }[];
+  payments: { direction: string; amountMinor: number; note?: string }[];
+  siblings: { id: string; number: string; seq: number; totalMinor: number }[];
 };
 
 /** Line-up changes on a gig, in words: "Sam Jones standing in, Jo Drummond off". */
@@ -112,7 +115,7 @@ export async function payRunWeek(
   const signedOff = new Set(run?.signedOffBookingIds ?? []);
   const rows = signOff ? rows0.filter((r) => r.bookingId && signedOff.has(r.bookingId)) : rows0;
   const gigs = signOff ? signOffGigs(weekGigs, run, signedOff) : [];
-  const invoices: PayRunInvoice[] = rows.map((r) => ({ ...r, payments: r.booking?.payments ?? [] }));
+  const invoices: PayRunInvoice[] = rows.map((r) => ({ ...r, payments: r.booking?.payments ?? [], siblings: r.booking?.actInvoices ?? [] }));
   const payees = groupByPayee(invoices, opts.business);
   const bank = bankFile(templateOf(readBankFile(opts.bankFile)), bankPayments(payees, await payeeEmails(agencyId, payees)), localDateKey(now, opts.timeZone));
   const sent = run?.sentAt ? { sentInvoiceIds: run.sentInvoiceIds, sentNumbers: run.sentNumbers } : null;
@@ -169,8 +172,12 @@ function signOffGigs(list: WeekGig[], run: { signedOffAt: Date | null; leftOut: 
     if (["PENDING", "AWAITING", "HOLD"].includes(b.status))
       flags.push(`Still ${b.status === "AWAITING" ? "awaiting confirmation" : b.status.toLowerCase()}: the invoice is made once it's confirmed`);
     const lineup = lineupWords(b.lineup);
-    if (lineup) flags.push(`Line-up changed (${lineup}): may need checking`);
-    if (g.waiting && !g.invoice && s.state !== "CANCELLED") flags.push(`${g.waiting}: the invoice is made as soon as they're in`);
+    if (lineup && !g.splitProblem) flags.push(`Line-up changed (${lineup}): may need checking`);
+    // A split pay that can't be worked out for the line-up: nothing can be made until the gig has its own split.
+    if (g.splitProblem && s.state !== "CANCELLED") flags.push(g.splitProblem);
+    else if (g.waiting && !g.invoice && s.state !== "CANCELLED") flags.push(`${g.waiting}: the invoice is made as soon as they're in`);
+    if (b.split.kind === "split" && s.state !== "CANCELLED")
+      flags.push(`Pay split ${b.split.shares.length} ways${b.split.source === "gig" ? " for this gig" : ""}`);
     return {
       id: b.id,
       reference: b.reference,
@@ -183,6 +190,8 @@ function signOffGigs(list: WeekGig[], run: { signedOffAt: Date | null; leftOut: 
       feeMinor: g.feeMinor,
       currency: b.currency,
       invoice: g.invoice,
+      invoices: g.invoices,
+      splitProblem: g.splitProblem,
       state: s.state as GigState,
       leftOut: s.leftOut,
       flags,
@@ -218,6 +227,12 @@ export async function signOffWeek(
   const out = toSign.filter((g) => !playedSet.has(g.id)).map((g) => ({ g, reason: (input.reasons[g.id] ?? "").trim().slice(0, 200) }));
   const missing = out.find((o) => !o.reason);
   if (missing) throw new PayRunError(`Say why ${missing.g.actName} on ${formatDate(missing.g.setStart, missing.g.timezone)} is left out.`);
+  // A split pay can't be guessed: sort it out on the booking first, or leave the gig out.
+  const unsplit = played.find((g) => g.splitProblem);
+  if (unsplit)
+    throw new PayRunError(
+      `${unsplit.actName} on ${formatDate(unsplit.setStart, unsplit.timezone)}: ${unsplit.splitProblem} Do that on the booking, or leave the gig out, then sign off.`,
+    );
 
   await prisma.payRun.upsert({ where: { agencyId_weekStart: { agencyId, weekStart } }, create: { agencyId, weekStart }, update: {} });
   await prisma.$transaction(async (tx) => {
@@ -244,7 +259,7 @@ export async function signOffWeek(
     if (g.invoice) continue;
     try {
       const r = await issueActInvoice(g.id, { byHand: true, now });
-      if ("number" in r) issued++;
+      if ("number" in r) issued += r.numbers?.length ?? 1;
       else if (r.skipped !== "Already invoiced") waiting.push(`${g.actName}: ${r.skipped}`);
     } catch (e) {
       log.error("Act invoice at sign-off failed", { bookingId: g.id, err: e });

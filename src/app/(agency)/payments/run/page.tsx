@@ -7,6 +7,7 @@ import { CopyValue } from "@/components/copy-value";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Empty, PageHeader } from "@/components/ui";
 import { formatSortCode, maskAccount } from "@/lib/act-invoice-rules";
+import { pctLabel } from "@/lib/pay-split";
 import { requireStaff } from "@/lib/auth";
 import { BANK_FIELDS, BANK_FIELD_LABELS, BANK_PRESETS, CUSTOM_MAX_COLUMNS, DATE_FORMATS, PRESETS, readBankFile, type BankFileSetting } from "@/lib/bank-file";
 import { getSettings } from "@/lib/db";
@@ -216,7 +217,9 @@ function SignOffSection({ v, isAdmin, m, week, tz }: { v: PayRunView; isAdmin: b
                     {canSign && g.state === "TO_SIGN_OFF" ? (
                       <PlayedTick id={g.id} label={`${g.actName}, ${g.reference}`} />
                     ) : g.invoice && g.state === "SIGNED_OFF" ? (
-                      <span className="badge bg-emerald-50 text-emerald-800">{g.invoice.number}</span>
+                      <span className="badge bg-emerald-50 text-emerald-800" title={g.invoices.map((i) => i.number).join(", ")}>
+                        {g.invoices.length > 1 ? `${g.invoices.length} invoices` : g.invoice.number}
+                      </span>
                     ) : (
                       <span className={`badge ${style}`}>{label}</span>
                     )}
@@ -501,7 +504,8 @@ function CheckPayee({ pe, notes, tz }: { pe: RunPayee<PayRunInvoice>; notes: Map
                 {inv.number}
               </a>
               <span className="text-ink-500">
-                {formatDate(inv.gigDate, tz)} · {inv.actName} ·{" "}
+                {formatDate(inv.gigDate, tz)} · {inv.actName}
+                {inv.shareBp != null && ` (${pctLabel(inv.shareBp)} share)`} ·{" "}
                 {inv.bookingId ? (
                   <Link href={`/bookings/${inv.bookingId}`} className="hover:underline">
                     {inv.bookingRef}

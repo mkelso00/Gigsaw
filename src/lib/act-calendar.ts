@@ -5,6 +5,7 @@ import type { PlanExtraField } from "./event-plan";
 import { changedAt, detailLine, detailText, EVENT_PLAN_SELECT, eventPlanLines, timeLines, venueText } from "./gig-details";
 import type { IcsEvent } from "./ics";
 import { dealBreakdown, formatMoney } from "./money";
+import { ownShareMinor, SHARE_SELECT } from "./pay-split";
 
 // An act's gigs as calendar events: the one source for both the act's subscribe feed
 // (/api/calendar/[token]) and the events Gigsaw puts in a connected Google or Outlook calendar
@@ -13,7 +14,9 @@ import { dealBreakdown, formatMoney } from "./money";
 //
 // Money: the only amount an act's event ever shows is that act's own pay ("Your fee: £350.00"),
 // worked out by actPayMinor below, and only on gigs for an act the login is directly in (not a band
-// they're part of, whose fee isn't theirs). Never the sale price, booking fee, VAT, deposit, what
+// they're part of, whose fee isn't theirs). When the act's pay is split between its people (src/lib/pay-split.ts), a
+// person sees only their own share ("Your share: £100.00"), a stand-in included, never the act's fee or anyone else's
+// share. Never the sale price, booking fee, VAT, deposit, what
 // the venue or customer pays, or another act's fee: these events end up on servers we don't control.
 
 /** How far back the act's feed goes, so calendars keep recent gigs without the whole history. */
@@ -55,8 +58,11 @@ export const ACT_FEED_SELECT = {
   artistFeeMinor: true,
   commissionPct: true,
   updatedAt: true,
-  // Who's playing, for the Line-up line (src/lib/lineup.ts playingOn).
+  // Who's playing, for the Line-up line (src/lib/lineup.ts playingOn), and the pay split, for their own share.
   ...PLAYING_SELECT,
+  payShares: SHARE_SELECT.payShares,
+  artist: { select: { ...PLAYING_SELECT.artist.select, payShares: SHARE_SELECT.artist.select.payShares } },
+  lineup: { select: { ...PLAYING_SELECT.lineup.select, personId: true } },
   venue: { select: { name: true, address: true, city: true, country: true, notes: true } },
   promoter: { select: { name: true, phone: true } },
   agent: { select: { name: true, email: true } },
@@ -71,6 +77,8 @@ export type ActViewer = {
   ownActIds: string[];
   /** A person's login (they may be in several acts): "Fee for <act>" rather than "Your fee". */
   person: boolean;
+  /** The person, when it's a person's login: with a split pay they see their own share only. */
+  personId?: string | null;
 };
 
 export type ActFeedOptions = {
@@ -98,6 +106,9 @@ export function actPayMinor(b: Pick<ActFeedBooking, "dealType" | "feeMinor" | "a
 
 /** The fee line for this viewer, or "" when the gig isn't for one of their own acts or no fee is set. */
 function feeLine(b: ActFeedBooking, viewer: ActViewer) {
+  // A split pay: their own share, on any gig they play (standing in too), and nothing else.
+  const share = ownShareMinor(b, actPayMinor(b), viewer.personId ?? null);
+  if (share !== null) return share > 0 ? detailLine("Your share", formatMoney(share, b.currency)) : "";
   if (!b.artistId || !viewer.ownActIds.includes(b.artistId)) return "";
   const pay = actPayMinor(b);
   if (pay <= 0) return "";

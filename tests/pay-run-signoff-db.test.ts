@@ -50,7 +50,7 @@ describeDb("signing off the week (database)", () => {
         ...over,
       },
     });
-  const live = (bookingId: string) => prisma.actInvoice.findUnique({ where: { liveBookingId: bookingId } });
+  const live = (bookingId: string) => prisma.actInvoice.findFirst({ where: { liveBookingId: bookingId } });
   const form = (fields: Record<string, string | string[]>) => {
     const f = new FormData();
     for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) f.append(k, x);

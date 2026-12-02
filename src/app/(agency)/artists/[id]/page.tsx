@@ -8,6 +8,7 @@ import { arrivalDetail } from "@/components/arrival-panel";
 import { ActInvoicesCard } from "@/components/act-invoices-card";
 import { AwayCard } from "@/components/away-card";
 import { PayDetailsCard } from "@/components/pay-details-card";
+import { ActPaySplitCard } from "@/components/pay-split-card";
 import { CopyField } from "@/components/client-bits";
 import { ActionForm, ConfirmButton, SubmitButton, ServerForm } from "@/components/forms";
 import { ArrivalBadge, ArtistDot, Empty, Field, PageHeader, Stat, StatusBadge } from "@/components/ui";
@@ -291,6 +292,7 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
           })()}
           {/* Bank, address and NI number: only admins see the details, everyone sees whether they're in. */}
           <PayDetailsCard artistId={artist.id} user={user} />
+          <ActPaySplitCard artistId={artist.id} agencyId={user.agencyId} />
           <ActInvoicesCard artistId={artist.id} agencyId={user.agencyId} timeZone={settings.defaultTimezone} />
           <AwayCard artistId={artist.id} actName={artist.name} entries={away} today={today} />
           <section className="card card-pad" id="line-up">

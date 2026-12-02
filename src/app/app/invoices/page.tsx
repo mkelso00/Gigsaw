@@ -33,11 +33,13 @@ export default async function ActInvoices() {
     ownActIds(user),
     needsPayDetails(user),
   ]);
-  // A band's invoices go to its lead (src/lib/payee.ts): the others are told who, never shown the band's money.
+  // A band's invoices go to its lead (src/lib/payee.ts): the others are told who, never shown the band's money. When the
+  // band's pay is split (src/lib/pay-split.ts), each of them gets their own invoice for their share instead.
   const acts = user.personId ? await loadPayActs(user.agencyId, actIds) : new Map<string, PayAct>();
   const elsewhere = [...acts.values()].flatMap((a) => {
     const lead = leadOf(a);
-    return peopleOf(a).length > 1 && lead?.id !== user.personId ? [{ id: a.id, act: a.name, to: lead ? personName(lead) : null }] : [];
+    if (peopleOf(a).length > 1 && a.payShares?.length) return [{ id: a.id, act: a.name, to: null, split: true }];
+    return peopleOf(a).length > 1 && lead?.id !== user.personId ? [{ id: a.id, act: a.name, to: lead ? personName(lead) : null, split: false }] : [];
   });
   const tz = settings.defaultTimezone;
   const sum = (status: string) => invoices.filter((i) => i.status === status).reduce((t, i) => t + i.totalMinor, 0);
@@ -58,7 +60,11 @@ export default async function ActInvoices() {
 
       {elsewhere.map((e) => (
         <p key={e.id} className={`${panel} p-4 text-sm text-ink-300`}>
-          {e.to ? `${e.act}'s invoices are made out to ${e.to}, who gets paid for the band.` : `${settings.agencyName} will choose who gets paid for ${e.act}.`}
+          {e.split
+            ? `${e.act}'s pay is split between the band: you get your own invoice for your share of each gig you play.`
+            : e.to
+              ? `${e.act}'s invoices are made out to ${e.to}, who gets paid for the band.`
+              : `${settings.agencyName} will choose who gets paid for ${e.act}.`}
         </p>
       ))}
 

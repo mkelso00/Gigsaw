@@ -5,7 +5,7 @@ import { ON_STATUSES } from "./constants";
 import { prisma } from "./db";
 import { messageFor } from "./message-templates";
 import { appUrl, sendEmail, sendPush } from "./messaging";
-import { actLoginFillsIn, legalName, payeeOf, type PayAct } from "./payee";
+import { actLoginFillsIn, legalName, payeeOf, peopleOf, type PayAct, type Payee } from "./payee";
 import { loadPayActs } from "./payee-server";
 import { claimReminder, claimedReminders } from "./reminders";
 import { weekStartOf, weekdayOf } from "./rota";
@@ -18,7 +18,8 @@ import { localDateKey, localTime } from "./time";
 // act's invoices go to (its payee: src/lib/payee.ts) whose bank details or address are missing, or who has no current
 // self-billing agreement, gets an email and a phone notification with a link to Your details in the app. Only payees
 // with a gig to be paid for: one coming up, or one in the last year the act is still owed for. A payee with no gigs is
-// never chased, and a band with nobody chosen to get its invoices isn't either (staff have to choose first).
+// never chased, and a band with nobody chosen to get its invoices isn't either (staff have to choose first). An act whose
+// pay is split between its people (src/lib/pay-split.ts) has everyone with a share chased instead, as each is paid.
 //
 // Each payee hears once a week however many acts they're paid for (claimReminder, kind PAY_DETAILS, keyed by the
 // Monday of the week). Staff can send one straight away for one act from Pay acts (Remind now). Never mentions money.
@@ -63,9 +64,14 @@ function needs(h: PayAct | PayAct["members"][number], now: Date) {
 export async function chaseTargets(agencyId: string, actIds: string[], now = new Date()): Promise<ChaseTarget[]> {
   const acts = await loadPayActs(agencyId, actIds);
   const out = new Map<string, ChaseTarget>();
-  for (const act of acts.values()) {
+  // Each act's payee, or everyone with a share of its pay when it's split.
+  const payees = [...acts.values()].flatMap((act): { act: PayAct; payee: Payee }[] => {
+    const shares = new Set((act.payShares ?? []).map((s) => s.personId));
+    if (shares.size) return peopleOf(act).flatMap((person) => (shares.has(person.id) ? [{ act, payee: { kind: "person" as const, person } }] : []));
     const payee = payeeOf(act);
-    if (!payee) continue;
+    return payee ? [{ act, payee }] : [];
+  });
+  for (const { act, payee } of payees) {
     const holder = payee.kind === "person" ? payee.person : act;
     const n = needs(holder, now);
     if (!n) continue;

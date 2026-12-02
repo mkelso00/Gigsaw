@@ -43,9 +43,10 @@ export async function markPaid(_: FormState, form: FormData): Promise<FormState>
       currency = gigs[0]?.currency ?? "GBP";
       for (const b of gigs) {
         const o = outstanding(b);
-        // An act with an invoice is paid what the invoice says (their VAT included), and it's marked paid.
-        const invoice = b.actInvoices[0];
-        const amount = direction === "IN" ? o.toCollect : invoice ? owedOnInvoice(invoice, b.payments) : o.toPay;
+        // An act with an invoice is paid what the invoice says (their VAT included), and it's marked paid. With a split
+        // pay there's one per share, and the payment goes towards each of them in turn (paidTowards).
+        const owedInvoices = b.actInvoices.reduce((t, i) => t + owedOnInvoice(i, b.payments, b.actInvoices), 0);
+        const amount = direction === "IN" ? o.toCollect : b.actInvoices.length ? owedInvoices : o.toPay;
         if (amount <= 0) continue;
         const today = localDateKey(now, b.timezone);
         const payment = {

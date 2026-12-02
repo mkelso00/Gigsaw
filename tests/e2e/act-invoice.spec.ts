@@ -52,7 +52,7 @@ test("an act's invoice is made when they leave the venue, the agency pays it and
   // Only their fee: never the £900 the venue pays.
   await expect(page.getByText("£900")).toHaveCount(0);
 
-  const invoice = await db().actInvoice.findUniqueOrThrow({ where: { liveBookingId: booking.id } });
+  const invoice = await db().actInvoice.findFirstOrThrow({ where: { liveBookingId: booking.id } });
   await page.goto(`/print/act-invoices/${invoice.id}`);
   await expect(page.getByText("Self-billing invoice", { exact: true })).toBeVisible();
   await expect(page.getByText("••••6677")).toBeVisible();

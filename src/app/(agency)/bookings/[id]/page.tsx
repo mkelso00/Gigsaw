@@ -17,6 +17,7 @@ import { MoneySection } from "./_sections/money";
 import { PaymentsSection } from "./_sections/payments";
 import { StatusSection } from "./_sections/status";
 import { LineupSection } from "./_sections/lineup";
+import { GigPaySplitCard } from "@/components/pay-split-card";
 import { NavSection } from "@/components/nav-section";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -54,6 +55,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           {booking.artistId && booking.artist && (
             <LineupSection bookingId={booking.id} agencyId={user.agencyId} artistId={booking.artistId} actName={booking.artist.name} />
           )}
+          {booking.artistId && <GigPaySplitCard bookingId={booking.id} agencyId={user.agencyId} />}
 
           {contract && (
             <div id="contract" className="scroll-mt-6">

@@ -73,7 +73,7 @@ test("a band member adds their own details, staff choose the lead, and the invoi
     await hydrated(make);
     await make.click();
     await expect(p.getByRole("status").filter({ hasText: /Invoice SB-\d+ made/ })).toBeVisible({ timeout: 20_000 });
-    const invoice = await db().actInvoice.findUniqueOrThrow({ where: { liveBookingId: booking.id } });
+    const invoice = await db().actInvoice.findFirstOrThrow({ where: { liveBookingId: booking.id } });
     expect(invoice).toMatchObject({ payeePersonId: lead.person.id, payeeName: `Lena Lead${tag}`, bankAccountNumber: LEAD_ACCOUNT, actName: name });
     number = invoice.number;
     await p.reload();
@@ -89,7 +89,7 @@ test("a band member adds their own details, staff choose the lead, and the invoi
   await page.goto("/app/invoices");
   await expect(page.getByText(`${name}'s invoices are made out to Lena Lead${tag}`)).toBeVisible();
   await expect(page.getByRole("link", { name: /SB-\d+/ })).toHaveCount(0);
-  const invoice = await db().actInvoice.findUniqueOrThrow({ where: { liveBookingId: booking.id } });
+  const invoice = await db().actInvoice.findFirstOrThrow({ where: { liveBookingId: booking.id } });
   const hidden = await page.goto(`/print/act-invoices/${invoice.id}`);
   expect(hidden?.status()).toBe(404);
 
