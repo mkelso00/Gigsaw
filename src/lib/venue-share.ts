@@ -34,7 +34,7 @@ export async function findSharedVenue(token: string) {
       city: true,
       timezone: true,
       agencyId: true,
-      agency: { select: { status: true, name: true, settings: { select: { agencyName: true, agencyEmail: true } } } },
+      agency: { select: { status: true, name: true, settings: { select: { agencyName: true, agencyEmail: true, enquiryForm: true } } } },
     },
   });
   if (!venue || venue.agency.status !== "ACTIVE") return null;

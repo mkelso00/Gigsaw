@@ -59,6 +59,8 @@ export type VenueChange = {
   text: Partial<Record<TextField, string>>;
   sale?: number;
   cost?: number | null;
+  /** New VAT % on the sale. */
+  vat?: number;
   currency: string;
   /** Changed, but can't be copied: the currency changed too, so the amounts mean something else elsewhere. */
   moneyHeldBack: boolean;
@@ -104,6 +106,10 @@ export function changedForVenue(old: Booking, data: Parsed): VenueChange {
       change.cost = data.artistFeeMinor;
       change.labels.push("cost");
     }
+  }
+  if (data.vatPct !== old.vatPct) {
+    change.vat = data.vatPct;
+    change.labels.push("VAT");
   }
   for (const [k, label] of TEXT_FIELDS) {
     if (same(old[k], data[k])) continue;
@@ -209,6 +215,11 @@ function updateFor(b: Target, change: VenueChange) {
       Object.assign(data, next);
     }
   }
+  // VAT, like the sale: not on a booking with payments logged (what's been charged was worked out with the old VAT).
+  if (change.vat !== undefined) {
+    if (b._count.payments > 0) moneyKept = true;
+    else data.vatPct = change.vat;
+  }
   if (change.sale !== undefined || change.cost !== undefined) {
     if (!moneyFits(b, change)) moneyKept = true;
     else {
@@ -272,7 +283,7 @@ export function venueConfirm(plan: VenuePlan, opts: { scope: VenueScope; venueNa
     );
   }
   if (plan.moneyKept)
-    items.push(`Sale and cost stay as they are on ${plural(plan.moneyKept, "booking")} with payments logged, another currency or a bigger deposit.`);
+    items.push(`Sale, cost and VAT stay as they are on ${plural(plan.moneyKept, "booking")} with payments logged, another currency or a bigger deposit.`);
   return {
     title: `Change ${what} on ${n} other upcoming ${scopeNoun(opts.scope, opts.weekday, opts.startTime ?? "", n)} at ${opts.venueName}?`,
     items,

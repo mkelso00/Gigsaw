@@ -196,6 +196,15 @@ describeDb("copying a booking's changes to the venue's other bookings (database)
     expect(vc.changedForVenue(source, data).labels).toEqual([]);
   });
 
+  it("offers a VAT change (e.g. taking 20% off) to the venue's other bookings too", async () => {
+    const source = await gig(wedGmt, { vatPct: 20 });
+    const settings = await prisma.settings.findUniqueOrThrow({ where: { agencyId: t.agency.id } });
+    const data = await parseBookingForm(formFor(source, { vatPct: "0" }), settings, t.agency.id);
+    const change = vc.changedForVenue(source, data);
+    expect(change.labels).toEqual(["VAT"]);
+    expect(change.vat).toBe(0);
+  });
+
   it("offers a new event name (e.g. Duo) to the venue's other bookings too", async () => {
     const source = await gig(wedGmt);
     const settings = await prisma.settings.findUniqueOrThrow({ where: { agencyId: t.agency.id } });
@@ -349,7 +358,7 @@ describeDb("copying a booking's changes to the venue's other bookings (database)
     const { plan, confirm } = await save(source, { fee: "250.00", artistFee: "180.00" }, "ALL");
     expect(plan.change.labels).toEqual(["sale", "cost"]);
     expect(plan.moneyKept).toBe(2);
-    expect(confirm.items.join(" ")).toContain("Sale and cost stay as they are on 2 bookings");
+    expect(confirm.items.join(" ")).toContain("Sale, cost and VAT stay as they are on 2 bookings");
     const p = await reload(plain.id);
     expect([p.feeMinor, p.artistFeeMinor, p.dealType]).toEqual([25000, 18000, "BUY_SELL"]);
     for (const id of [paid.id, euros.id]) {

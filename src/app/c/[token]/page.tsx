@@ -15,7 +15,7 @@ import { formatDateTime } from "@/lib/time";
 // The client's contract: a private link (no login) to read it and sign it online. Works on a
 // phone. Once signed, the same link shows their signed copy, which they can print or save.
 
-export const metadata: Metadata = { title: "Your contract", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: "Your contract" }, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function ContractSignPage({ params }: { params: Promise<{ token: string }> }) {

@@ -148,6 +148,18 @@ describeDb("how the couple pay a wedding proposal (database)", () => {
     return { done: done!, link };
   };
 
+  it("the proposal email shows only the deposit that secures the date; the balance options wait for the proposal", async () => {
+    const { sendProposal } = await import("@/lib/proposal-server");
+    const { q, contact } = await makeProposal();
+    state.sent = [];
+    await sendProposal(state.user as never, q.id, contact.email!);
+    const [mail] = to(contact.email!);
+    expect(mail.email.rows).toContainEqual(["Secure your date", "£480.00 deposit, including VAT, today"]);
+    expect(mail.email.rows).toContainEqual(["The balance", "Your payment options are in the proposal"]);
+    const all = JSON.stringify(mail.email.rows);
+    expect(all).not.toMatch(/1,100|1,320|1,580|1,800|Total|cash/i);
+  });
+
   it("won't accept without a choice when both are offered, and won't take one that isn't offered", async () => {
     const { acceptProposal } = await import("@/lib/proposal-server");
     const { q } = await makeProposal();

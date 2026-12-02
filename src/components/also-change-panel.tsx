@@ -34,8 +34,8 @@ export function AlsoChangePanel({ venueId, venueName, weekdayName, all, weekday,
         </h2>
         <p className="text-sm text-ink-500">
           From <span className="font-medium text-ink-950">{fromDate}</span> onwards only: bookings before this one&apos;s date, and past, cancelled, settled and
-          archived ones, are left alone. Copies only what you changed here: times, itinerary, notes, sale and cost. Each booking keeps its own date, act and
-          status.
+          archived ones, are left alone. Copies only what you changed here: times, itinerary, notes, sale, cost and VAT. Each booking keeps its own date, act
+          and status.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

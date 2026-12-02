@@ -13,5 +13,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const { days } = await venueLineup(venue, 12);
   const opts = { venueName: venue.name, timezone: venue.timezone, lineupUrl: `${appUrl()}/v/${token.replace(/\.ics$/, "")}`, now: new Date() };
   const events = days.flatMap(([, entries]) => entries.flatMap((e) => (e.kind === "booking" ? [venueFeedEvent(e, opts)] : [])));
-  return icsResponse(req, buildIcs(`${venue.name} · what's on`, events, { timezone: venue.timezone }), { filename: "whats-on.ics" });
+  // Named for the venue and the agency, never Gigsaw: the venue knows the agency, not the software.
+  const agencyName = venue.agency.settings?.agencyName || venue.agency.name;
+  return icsResponse(req, buildIcs(`${venue.name} · what's on · ${agencyName}`, events, { timezone: venue.timezone, prodId: agencyName }), {
+    filename: "whats-on.ics",
+  });
 }

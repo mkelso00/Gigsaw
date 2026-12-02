@@ -342,6 +342,20 @@ function moneyRows(q: FullProposal, opts: { chosen?: boolean } = {}): [string, s
   ];
 }
 
+/**
+ * The money in an email before the customer has opened the proposal: for a wedding whose couple choose how to pay
+ * the balance, just the deposit that secures the date. The balance and its options are on the proposal itself, so
+ * the email doesn't read as several amounts they all have to pay. Other proposals show their total as before.
+ */
+function teaserRows(q: FullProposal): [string, string][] {
+  if (!payChoices(q).length) return moneyRows(q);
+  const m = (x: number) => formatMoney(x, q.currency);
+  return [
+    ["Secure your date", `${m(proposalDeposit(q))} deposit, including VAT${q.depositDue ? `, by ${formatDay(q.depositDue)}` : ", today"}`],
+    ["The balance", "Your payment options are in the proposal"],
+  ];
+}
+
 /** The amount an email leads with: a wedding's deposit when the couple choose how to pay the balance, else the total. */
 function headline(q: FullProposal) {
   return payChoices(q).length ? proposalDeposit(q) : proposalTotals(q.lines, q.bookingFeeMinor).totalMinor;
@@ -465,7 +479,7 @@ export async function sendProposal(user: GateUser & { email: string }, proposalI
               `${formatDay(l.date)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}${choose ? "" : `\n${m(t.lines[i].grossMinor)}`}`,
             ] as [string, string],
         ),
-        ...moneyRows(q),
+        ...teaserRows(q),
         ...(q.validUntil ? ([["Valid until", formatDay(q.validUntil)]] as [string, string][]) : []),
       ],
       cta: { label: "See your proposal", url: proposalUrl(token!) },
@@ -914,7 +928,7 @@ export async function sendProposalChase(q: FullProposal, day: ChaseDay) {
         (day === 3
           ? `${hi}, just checking you've seen your proposal for ${q.title} on ${formatDay(firstDate)}. You can read it and sign it online in a minute, and it works on your phone.`
           : `${hi}, a gentle reminder that your proposal for ${q.title} on ${formatDay(firstDate)} is still waiting for you.${valid ? ` It's valid until ${valid}.` : ""} If you'd like to go ahead, you can sign it online in a minute.`),
-      rows: [...moneyRows(q), ...(valid ? ([["Valid until", valid]] as [string, string][]) : [])],
+      rows: [...teaserRows(q), ...(valid ? ([["Valid until", valid]] as [string, string][]) : [])],
       cta: { label: "See your proposal", url: proposalUrl(q.token) },
       outro: `Want to change something, or have a question? Just reply to this email to reach ${agent?.name ?? brand}. We're happy to help.`,
     },

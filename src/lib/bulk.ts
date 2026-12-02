@@ -21,6 +21,8 @@ export type BulkChange = {
   cost?: string;
   /** New event name (e.g. Solo, Duo, Trio, Band); "" clears it. Left out: each keeps its own. */
   eventName?: string;
+  /** New VAT % on the sale (0 takes VAT off). Left out: each keeps its own. */
+  vatPct?: number;
   notifyArtists: boolean;
 };
 
@@ -29,8 +31,10 @@ export async function applyBulkChange(user: AgencyUser, bookingIds: string[], ch
   const hasTimes = !!change.times && Object.values(change.times).some(Boolean);
   if (hasTimes && change.shiftMinutes) throw new FormError("Either set new times or move times by some minutes, not both");
   const hasName = change.eventName !== undefined;
-  if (!hasTimes && !change.shiftMinutes && !change.fee && !change.cost && !hasName)
-    throw new FormError("Nothing to change: set new times, a shift, a new sale, a new cost or an event name");
+  const hasVat = change.vatPct !== undefined;
+  if (hasVat && !(change.vatPct! >= 0 && change.vatPct! <= 100)) throw new FormError("VAT must be between 0 and 100%");
+  if (!hasTimes && !change.shiftMinutes && !change.fee && !change.cost && !hasName && !hasVat)
+    throw new FormError("Nothing to change: set new times, a shift, a new sale, a new cost, VAT or an event name");
 
   const bookings = await prisma.booking.findMany({
     where: { id: { in: bookingIds.slice(0, 500) }, agencyId: user.agencyId },
@@ -39,6 +43,7 @@ export async function applyBulkChange(user: AgencyUser, bookingIds: string[], ch
   let updated = 0;
   let notified = 0;
   const mayClash: string[] = [];
+  const vatKept: string[] = [];
   const changeover = (await getSettings(user.agencyId)).changeoverMinutes;
   for (const b of bookings) {
     const tz = b.timezone;
@@ -79,9 +84,12 @@ export async function applyBulkChange(user: AgencyUser, bookingIds: string[], ch
       cost = { dealType: "BUY_SELL", artistFeeMinor };
     }
     const name = hasName ? { eventName: change.eventName!.trim().slice(0, 120) } : {};
+    // A booking with payments logged keeps its VAT: what's been charged already was worked out with it.
+    const vat = hasVat && !(await prisma.payment.count({ where: { bookingId: b.id } })) ? { vatPct: change.vatPct } : {};
+    if (hasVat && !("vatPct" in vat)) vatKept.push(b.reference);
     const res = await saveAndTell(
       b,
-      { ...schedule, feeMinor, ...cost, ...name },
+      { ...schedule, feeMinor, ...cost, ...name, ...vat },
       { agencyId: user.agencyId, notify: change.notifyArtists, changeover, schedule },
     );
     await logActivity(
@@ -89,7 +97,13 @@ export async function applyBulkChange(user: AgencyUser, bookingIds: string[], ch
       "BOOKING",
       b.id,
       "updated with other bookings",
-      [hasTimes || change.shiftMinutes ? "times" : "", change.fee ? "sale" : "", change.cost ? "cost" : "", hasName ? "event name" : ""]
+      [
+        hasTimes || change.shiftMinutes ? "times" : "",
+        change.fee ? "sale" : "",
+        change.cost ? "cost" : "",
+        hasName ? "event name" : "",
+        "vatPct" in vat ? "VAT" : "",
+      ]
         .filter(Boolean)
         .join(" and "),
     );
@@ -97,7 +111,7 @@ export async function applyBulkChange(user: AgencyUser, bookingIds: string[], ch
     if (res.told) notified++;
     if (res.mayClash) mayClash.push(b.reference);
   }
-  return { updated, notified, mayClash };
+  return { updated, notified, mayClash, vatKept };
 }
 
 type Schedule = { arriveBy: Date; soundcheckAt: Date | null; setStart: Date; setEnd: Date | null };

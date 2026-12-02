@@ -142,6 +142,14 @@ describe("staff calendar feed", () => {
     expect(teamFeedEvent(booking({ status: "HOLD", venue: null }), opts).summary).toBe("The Velvet Owls @ venue to be confirmed (On hold)");
   });
 
+  it("names a feed made for a business's customers after the business, not Gigsaw", () => {
+    const ics = buildIcs("The Swan · what's on · Suave Agency", [], { prodId: "Suave Agency" });
+    expect(ics).toContain("PRODID:-//Suave Agency//Bookings//EN");
+    expect(ics).toContain("X-WR-CALNAME:The Swan · what's on · Suave Agency");
+    expect(ics).not.toMatch(/gigsaw/i);
+    expect(buildIcs("Gigs", [])).toContain("PRODID:-//Gigsaw//Bookings//EN");
+  });
+
   it("puts the event name (e.g. Duo) last, after the venue", () => {
     const e = teamFeedEvent(booking({ eventName: "Duo" }), opts);
     expect(e.summary).toMatch(/ @ .+ · Duo$/);

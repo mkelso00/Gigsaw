@@ -26,12 +26,18 @@ export async function bulkUpdateBookings(_: FormState, form: FormData): Promise<
       cost: str(form, "cost") || undefined,
       // Typed: set it. "Clear the event name" ticked: empty it. Neither: each keeps its own.
       eventName: form.get("clearEventName") ? "" : str(form, "eventName") || undefined,
+      // "" keeps each booking's VAT; "0" takes it off.
+      vatPct: str(form, "vatPct") === "" ? undefined : Number(str(form, "vatPct")),
       notifyArtists: str(form, "notifyArtists") === "on",
     });
     revalidatePath("/", "layout");
     return {
       ok: `Updated ${res.updated} booking${res.updated === 1 ? "" : "s"}.${form.get("notifyArtists") ? ` ${res.notified} artist message${res.notified === 1 ? "" : "s"} sent about the changes.` : ""}${
         res.mayClash.length ? ` Check ${res.mayClash.join(", ")}: the new times may clash with the artist's other bookings.` : ""
+      }${
+        res.vatKept.length
+          ? ` VAT left as it was on ${res.vatKept.join(", ")}: ${res.vatKept.length === 1 ? "it has" : "they have"} payments logged, so change ${res.vatKept.length === 1 ? "it" : "them"} one by one.`
+          : ""
       }`,
     };
   });

@@ -36,7 +36,7 @@ import { publicLogoUrl } from "@/lib/public-logo";
 // acts are paid. They sign and approve (typing their name and drawing a signature) or decline. Once answered, withdrawn or replaced
 // by a newer version, the same link only shows where things stand.
 
-export const metadata: Metadata = { title: "Your proposal", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: "Your proposal" }, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function CustomerProposalPage({ params }: { params: Promise<{ token: string }> }) {

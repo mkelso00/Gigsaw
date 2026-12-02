@@ -10,7 +10,7 @@ import { PAY_KIND_LABELS } from "@/lib/pay-links";
 // card, into the agency's own Stripe account. Shows what they pay, as on their invoice: never
 // what the acts are paid.
 
-export const metadata: Metadata = { title: "Pay by card", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: "Pay by card" }, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function PayPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ paid?: string }> }) {

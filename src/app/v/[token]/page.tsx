@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Logo } from "@/components/logo";
+import { BrandMark } from "@/components/brand-mark";
+import { publicLogoUrl } from "@/lib/public-logo";
 import { appUrl } from "@/lib/messaging";
 import { findSharedVenue, venueLineup } from "@/lib/venue-share";
 import { addDaysToKey, localTime } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 // Private link: keep it out of search engines.
-export const metadata: Metadata = { title: "What's on", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: "What's on" }, robots: { index: false, follow: false } };
 
 const dayTitle = (key: string, today: string) => {
   const d = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${key}T12:00:00Z`));
@@ -21,6 +22,8 @@ export default async function VenueLineupPage({ params }: { params: Promise<{ to
   const { today, days } = await venueLineup(venue);
   const tz = venue.timezone;
   const agencyName = venue.agency.settings?.agencyName || venue.agency.name;
+  // The business's own logo (Settings, Email design), or its name: the venue sees the agency, not Gigsaw.
+  const logo = await publicLogoUrl(venue.agencyId, venue.agency.settings?.enquiryForm);
   const feed = `${appUrl()}/api/venue-calendar/${token}.ics`;
   const t = (d: Date) => localTime(d, tz);
 
@@ -29,7 +32,13 @@ export default async function VenueLineupPage({ params }: { params: Promise<{ to
       <header className="bg-ink-950 text-white">
         <div className="mx-auto max-w-3xl px-5 pt-6 pb-10">
           <div className="flex items-center justify-between">
-            <Logo size={26} sub={agencyName} />
+            {logo ? (
+              <span className="rounded-lg bg-white px-2.5 py-1.5">
+                <BrandMark src={logo} name={agencyName} className="h-8 max-w-[150px] object-contain" />
+              </span>
+            ) : (
+              <span className="text-[17px] font-semibold tracking-tight">{agencyName}</span>
+            )}
             <a
               href={feed.replace(/^https?:\/\//, "webcal://")}
               className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/80 hover:bg-white/10"

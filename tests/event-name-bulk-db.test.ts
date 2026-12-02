@@ -64,6 +64,19 @@ describeDb("event names on several bookings at once (database)", () => {
     expect(await prisma.activity.count({ where: { entityId: a.id, detail: "event name" } })).toBe(1);
   });
 
+  it("takes VAT off several bookings at once, leaving ones with payments logged as they were", async () => {
+    const { applyBulkChange } = await import("@/lib/bulk");
+    const a = await gig();
+    const b = await gig();
+    await prisma.booking.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { vatPct: 20 } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", amountMinor: 5_000, kind: "DEPOSIT", paidAt: new Date() } });
+    const res = await applyBulkChange(t.user as never, [a.id, b.id], { vatPct: 0, notifyArtists: false });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: a.id } })).vatPct).toBe(0);
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).vatPct).toBe(20);
+    expect(res.vatKept).toEqual([b.reference]);
+    await expect(applyBulkChange(t.user as never, [a.id], { vatPct: 120, notifyArtists: false })).rejects.toThrow(/VAT must be/);
+  });
+
   it("clears it when asked, and still says when there's nothing to change", async () => {
     const { applyBulkChange } = await import("@/lib/bulk");
     const a = await gig("Band");

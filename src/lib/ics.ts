@@ -126,12 +126,13 @@ function sequence(updated: Date) {
  * The feed. With `timezone`, times are written in that zone (with its VTIMEZONE), so calendars
  * show them as the agency sees them; otherwise in UTC.
  */
-export function buildIcs(name: string, events: IcsEvent[], opts: { timezone?: string } = {}): string {
+export function buildIcs(name: string, events: IcsEvent[], opts: { timezone?: string; prodId?: string } = {}): string {
   const tz = validZone(opts.timezone) ? opts.timezone : undefined;
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Gigsaw//Bookings//EN",
+    // Who made the calendar: the business, for feeds shared with its customers (a venue's line-up), else Gigsaw.
+    `PRODID:-//${(opts.prodId ?? "Gigsaw").replace(/[^\p{L}\p{N} &'.-]/gu, "").trim() || "Gigsaw"}//Bookings//EN`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(name)}`,

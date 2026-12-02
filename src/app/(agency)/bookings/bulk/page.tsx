@@ -91,6 +91,17 @@ export default async function BulkEditPage({ searchParams }: { searchParams: Pro
               </div>
             </section>
             <section className="border-t border-ink-100 pt-6">
+              <h2 className="section-title mb-1">VAT</h2>
+              <Field label="VAT on the sale" hint="Choose No VAT to take it off. Bookings with payments already logged keep theirs." className="max-w-xs">
+                <select name="vatPct" defaultValue="" className="input">
+                  <option value="">Keep each booking&apos;s VAT</option>
+                  <option value="0">No VAT (0%)</option>
+                  <option value="20">20%</option>
+                  <option value="5">5%</option>
+                </select>
+              </Field>
+            </section>
+            <section className="border-t border-ink-100 pt-6">
               <h2 className="section-title mb-1">New money</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Sale for each booking" hint="What the venue or customer pays, before VAT. Empty keeps each booking's sale.">
@@ -128,6 +139,7 @@ export default async function BulkEditPage({ searchParams }: { searchParams: Pro
                   <div className="mt-1 text-xs text-ink-500">
                     {formatDate(b.arriveBy, b.timezone)} · {b.venue?.name ?? "No venue"}
                     {b.eventName ? ` · ${b.eventName}` : ""} · {localTime(b.setStart, b.timezone)}
+                    {b.vatPct ? ` · VAT ${b.vatPct}%` : " · No VAT"}
                     {b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""} · {formatMoney(b.feeMinor, b.currency)}
                   </div>
                 </li>
