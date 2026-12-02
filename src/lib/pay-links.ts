@@ -2,7 +2,7 @@
 // payment is shared across the gigs it pays for, and the Stripe Checkout Session it opens.
 // Plain functions with no database, so they can be tested on their own.
 
-import { dealBreakdown, paymentTotals, type DealInput, type PaymentLike } from "./money";
+import { allocate as allocateIn, gigBalance, type LedgerGig, type PaymentPart } from "@/domain/money/ledger";
 
 export const PAY_KINDS = ["DEPOSIT", "BALANCE"] as const;
 export type PayKind = (typeof PAY_KINDS)[number];
@@ -12,15 +12,12 @@ export const PAY_KIND_LABELS: Record<PayKind, string> = { DEPOSIT: "Deposit", BA
 export const isPayKind = (s: unknown): s is PayKind => s === "DEPOSIT" || s === "BALANCE";
 
 /** A gig as a pay link sees it: what the venue or client pays, its deposit and what's come in. */
-export type PayGig = DealInput & { id: string; depositMinor: number; payments: PaymentLike[] };
+export type PayGig = LedgerGig & { id: string; depositMinor: number };
 
 /** What's still owed on one gig, in all (VAT and booking fee included) and towards its deposit. */
 export function gigOwed(g: PayGig) {
-  const due = dealBreakdown(g).totalDueMinor;
-  const paid = paymentTotals(g.payments);
-  const total = Math.max(0, due - paid.receivedMinor);
-  const deposit = Math.min(total, Math.max(0, g.depositMinor - paid.depositReceivedMinor));
-  return { total, deposit };
+  const b = gigBalance(g);
+  return { total: b.toCollectMinor, deposit: b.depositLeftMinor };
 }
 
 /**
@@ -31,41 +28,11 @@ export function amountDue(kind: PayKind, gigs: PayGig[]) {
   return gigs.reduce((sum, g) => sum + (kind === "DEPOSIT" ? gigOwed(g).deposit : gigOwed(g).total), 0);
 }
 
-export type PaymentPart = { bookingId: string; kind: PayKind; amountMinor: number };
+export type { PaymentPart };
 
-/**
- * Share a card payment across the gigs it's for, soonest first (pass them in date order), the
- * same way as a payment recorded by hand for a wedding or event. Unpaid deposits are filled
- * first and logged as deposits, so a balance paid in one go still marks the deposit as paid.
- * Anything over what's owed (e.g. the fee went down after the client paid) goes on the last gig.
- */
+/** Share a card payment across the gigs it's for, soonest first: the ledger's one way of doing it (src/domain/money/ledger.ts). */
 export function allocate(kind: PayKind, amountMinor: number, gigs: PayGig[]): PaymentPart[] {
-  if (amountMinor <= 0 || !gigs.length) return [];
-  const owed = gigs.map(gigOwed);
-  const parts = new Map<string, PaymentPart>();
-  const add = (bookingId: string, k: PayKind, amount: number) => {
-    if (amount <= 0) return;
-    const key = `${bookingId}|${k}`;
-    const p = parts.get(key);
-    if (p) p.amountMinor += amount;
-    else parts.set(key, { bookingId, kind: k, amountMinor: amount });
-  };
-  let left = amountMinor;
-  // Deposits first.
-  gigs.forEach((g, i) => {
-    const part = Math.min(left, owed[i].deposit);
-    add(g.id, "DEPOSIT", part);
-    owed[i].total -= part;
-    left -= part;
-  });
-  // Then the rest of what's owed.
-  gigs.forEach((g, i) => {
-    const part = Math.min(left, owed[i].total);
-    add(g.id, kind, part);
-    left -= part;
-  });
-  add(gigs[gigs.length - 1].id, kind, left);
-  return [...parts.values()];
+  return allocateIn(kind, amountMinor, gigs);
 }
 
 /**

@@ -208,7 +208,7 @@ describeDb("a lapsed proposal frees its lead's date (database)", () => {
     const confirmed = await gig({ status: "CONFIRMED", eventId: event!.id, artistId: act.id, ref: `LC1-${stamp}` });
     const pending = await gig({ status: "PENDING", eventId: event!.id, ref: `LC2-${stamp}` });
     const paid = await gig({ status: "HOLD", eventId: event!.id, artistId: act.id, ref: `LC3-${stamp}` });
-    await prisma.payment.create({ data: { bookingId: paid.id, direction: "IN", kind: "DEPOSIT", amountMinor: 20_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: paid.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 20_000, paidAt: new Date() } });
     const free = await gig({ status: "HOLD", eventId: event!.id, artistId: act.id, ref: `LC4-${stamp}` });
     state.sent = [];
     state.sms = [];

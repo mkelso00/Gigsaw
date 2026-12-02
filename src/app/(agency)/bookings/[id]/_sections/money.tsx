@@ -45,13 +45,13 @@ export function MoneySection({ booking, deal, totals }: { booking: BookingView; 
           {money(totals.receivedMinor)} of {money(deal.totalDueMinor)}
         </Row>
         <Row label={`${payerShort} still owes`}>
-          <strong>{money(Math.max(0, deal.totalDueMinor - totals.receivedMinor))}</strong>
+          <strong>{money(totals.toCollectMinor)}</strong>
         </Row>
         <Row label="Paid to act">
           {money(totals.paidOutMinor)} of {money(deal.artistMinor)}
         </Row>
         <Row label="Still to pay act">
-          <strong>{money(Math.max(0, deal.artistMinor - totals.paidOutMinor))}</strong>
+          <strong>{money(totals.toPayMinor)}</strong>
         </Row>
       </dl>
       {booking.dealNotes && <p className="mt-3 text-xs whitespace-pre-line text-slate-500">{booking.dealNotes}</p>}

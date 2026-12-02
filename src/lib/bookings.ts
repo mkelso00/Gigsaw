@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma, Settings } from "@prisma/client";
 import { punctuality, summariseArrival, type ArrivalSummary } from "./arrival";
-import { BOOKING_STATUSES, DEAL_TYPES, CURRENCIES, EVENT_TYPES, BOOKING_STATUS_LABELS, NEEDS_ACT } from "./constants";
+import { BOOKING_STATUSES, DEAL_TYPES, CURRENCIES, EVENT_TYPES, BOOKING_STATUS_LABELS } from "./constants";
 import { NEW_CONTACT } from "./client-recipient";
 import { logActivity, prisma } from "./db";
 import { FormError, int, num, oneOf, optStr, normaliseTags, required, str } from "./forms";
@@ -128,14 +128,9 @@ export async function createBookingsWithReferences(agencyId: string, rows: Omit<
 /** Two bookings saved at the same moment took the same reference number. */
 export const isReferenceClash = (e: unknown) => (e as { code?: string }).code === "P2002";
 
-/**
- * Whether a gig in this status must have an act. A wedding or event's gig can be On hold without one: a
- * proposal line with "act to be confirmed" is held until the wedding is booked, and staff must be able to
- * edit it meanwhile without making it Pending, as if it were booked already.
- */
-export function needsAct(status: string, inEvent: boolean) {
-  return NEEDS_ACT.includes(status as (typeof NEEDS_ACT)[number]) && !(inEvent && status === "HOLD");
-}
+// Whether a gig in this status must have an act: one rule, kept with the other status rules.
+export { needsAct } from "@/domain/bookings/status";
+import { needsAct } from "@/domain/bookings/status";
 
 /** Why a booking can't be saved without a venue, and what to do. */
 export const VENUE_NEEDED = "Choose a venue. Not listed (e.g. a private address)? Add it under Venues first, then book it.";

@@ -29,7 +29,7 @@ describeDb("deleting weddings for good (database)", () => {
     const b = await prisma.booking.create({
       data: { agencyId: agency, eventId: e.id, reference: `DE-${++n}-${Date.now()}`, status: "CONFIRMED", arriveBy: start, setStart: start, feeMinor: 100_000 },
     });
-    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 20_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 20_000, paidAt: new Date() } });
     await prisma.quote.create({
       data: { agencyId: agency, number: `Q-${n}-${Date.now()}`, eventId: e.id, title: name, timezone: "Europe/London", currency: "GBP" },
     });

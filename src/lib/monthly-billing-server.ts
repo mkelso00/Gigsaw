@@ -269,6 +269,8 @@ export async function sendPoRequest(agencyId: string, v: BillView, to: string, f
   return sendEmail({
     kind: "BILLING",
     agencyId,
+    // Asked for by someone who's told to try again if it fails, so it isn't also tried again later.
+    retry: false,
     to,
     replyTo: settings.agencyEmail,
     subject: t.subject ?? `Purchase order needed: ${client}, ${month}`,

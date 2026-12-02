@@ -486,7 +486,7 @@ export async function sendProposal(user: GateUser & { email: string }, proposalI
       outro: `Questions? Just reply to this email to reach ${agent?.name ?? brand}.`,
     },
   });
-  return { proposal: q, resent: !first, sent: status === "SENT" || status === "NOT_SENT" };
+  return { proposal: q, resent: !first, sent: status === "SENT" || status === "NOT_SENT" || status === "RETRYING" };
 }
 
 export type ProposalAnswer = { name: string; note: string; ip: string; agent: string; signature?: string; payPlan?: string | null };

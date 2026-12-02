@@ -4,7 +4,8 @@ import { prisma } from "./db";
 import { eventTotals } from "./events";
 import { messageFor } from "./message-templates";
 import { sendEmail } from "./messaging";
-import { dealBreakdown, formatMoney, paymentTotals } from "./money";
+import { formatMoney } from "./money";
+import { gigBalance } from "@/domain/money/ledger";
 import { formatDate } from "./time";
 
 /**
@@ -26,8 +27,7 @@ export async function sendPaymentReceipt(o: { bookingId?: string; eventId?: stri
   const to = clientRecipient(b, "DOCUMENT");
   if (!to.email) return false;
   const s = await prisma.settings.findUnique({ where: { agencyId: b.agencyId }, include: { agency: { select: { name: true } } } });
-  const d = dealBreakdown(b);
-  const paid = paymentTotals(await prisma.payment.findMany({ where: { bookingId: b.id } })).receivedMinor;
+  const owed = gigBalance({ ...b, payments: await prisma.payment.findMany({ where: { bookingId: b.id } }) });
   const what = b.eventName || `${b.artist?.name ?? "Your booking"}${b.venue ? ` at ${b.venue.name}` : ""}, ${formatDate(b.arriveBy, b.timezone)}`;
   return send({
     agencyId: b.agencyId,
@@ -40,8 +40,8 @@ export async function sendPaymentReceipt(o: { bookingId?: string; eventId?: stri
     what,
     currency: b.currency,
     amount: o.amountMinor,
-    total: d.totalDueMinor,
-    paid,
+    total: owed.dueMinor,
+    paid: owed.receivedMinor,
     paidTo: o.paidTo,
   });
 }

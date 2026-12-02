@@ -93,7 +93,7 @@ describeDb("the pay details chase (database)", () => {
     await gig(fine.id, 48);
     // 4. No details, but the only gig was last month and has been paid in full: nothing to pay, so not chased.
     const paid = await act("Missing Paid Up");
-    await gig(paid.id, -30 * 24, { payments: { create: { direction: "OUT", kind: "SETTLEMENT", amountMinor: 40_000, paidAt: new Date() } } });
+    await gig(paid.id, -30 * 24, { payments: { create: { direction: "OUT", currency: "GBP", kind: "SETTLEMENT", amountMinor: 40_000, paidAt: new Date() } } });
     // 5. A band whose lead has no details, with a finished gig still unpaid: the lead is chased, not the band.
     const band = await act("Missing Band");
     const lead = await prisma.person.create({ data: { agencyId, firstName: "Lena", surname: "Lead", email: email("lena") } });

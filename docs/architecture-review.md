@@ -19,7 +19,10 @@ How this was done: four independent read-only reviews (data and multi-tenancy; s
 | 2D: `/api/health`, `railway.json` (pre-deploy migrations, health check), cron with constant-time secret and per-job errors, deploy and backup runbook | ✅ Done (4 Nov) |
 | 2E: 16 indexes for hot paths; old message links redacted | ✅ Done (4 Nov) |
 | Dashboard hydration error (#418): a bug in the React bundled with Next 15.5 (replayed elements hydrate from their first child); patched at build time by `scripts/react-hydration-fix.cjs` until Next 16 | ✅ Done (4 Nov) |
-| Wave 3 onwards | Not started |
+| 3C (part): one status rulebook (`src/domain/bookings/status.ts`) used by the status picker, edit form, mark paid and act invoices; cancelled gigs reopen through the usual steps; reopening re-runs the double-booking check. Still to do: the "now confirmed" side effects in one place, and when a booking is created as Confirmed | 🟡 Part done (1 Dec) |
+| 3D (part): one ledger (`src/domain/money/ledger.ts`) for what's owed, used by every page, report, export, invoice, pay link and event payment; payment currency column; currency locked once paid; card payments in another currency kept aside. Still to do: refunds counting against what's paid, expenses vs paid to the act, which gigs each page counts (3E) | 🟡 Part done (1 Dec) |
+| 3G (part): failed emails and texts retried with backoff by the scheduler (`src/lib/message-retry.ts`). Still to do: writing messages in the same transaction as the change, and offers and confirmations no longer sending inside the request | 🟡 Part done (1 Dec) |
+| Rest of wave 3 onwards | Not started |
 
 Open: add `charge.refunded` to the Connect webhook in Stripe; protect `main` on GitHub so CI must pass; confirm Railway picks up `railway.json` on the first deploy. Decided: old offer links sent before 1A are left as they are (they close the next time each offer is sent). Small follow-ups: `redactLinks` misses upper-case schemes and links run together; `savePushSubscription` lets a known endpoint move to another user; enquiry and contract IP still use the first X-Forwarded-For value.
 

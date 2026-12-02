@@ -14,7 +14,8 @@ import { getSettings, prisma } from "@/lib/db";
 import { isDateKey, venueColour, weekStartOf } from "@/lib/rota";
 import { addDaysToKey, localDateKey, localTime, zonedToUtc } from "@/lib/time";
 import { GigHover, type GigCard } from "@/components/gig-hover";
-import { dealBreakdown, formatMoney, paymentTotals } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import { gigBalance } from "@/domain/money/ledger";
 import { personName } from "@/lib/person-name";
 import { AddOnDay } from "@/components/calendar-add";
 import { RememberCalendar } from "@/components/calendar-memory";
@@ -230,8 +231,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </span>
     ) : null;
   const card = (b: Gig): GigCard => {
-    const d = dealBreakdown(b);
-    const received = paymentTotals(b.payments).receivedMinor;
+    const owed = gigBalance(b);
+    const d = owed.deal;
     const m = (x: number) => formatMoney(x, b.currency);
     const contact = b.artist?.members[0]?.person;
     return {
@@ -243,8 +244,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ? [
             ["Total fee", `${m(d.grossMinor)}${d.vatMinor ? ` + VAT ${m(d.vatMinor)}` : ""}`],
             ...(d.bookingFeeMinor ? [["Booking fee", m(d.bookingFeeMinor)] as [string, string]] : []),
-            ["Received", m(received)],
-            ["Outstanding", m(Math.max(0, d.totalDueMinor - received))],
+            ["Received", m(owed.receivedMinor)],
+            ["Outstanding", m(owed.toCollectMinor)],
             ["Act's pay", m(d.artistMinor)],
           ]
         : [],

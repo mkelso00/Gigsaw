@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dealBreakdown, defaultBookingFee, paymentTotals, toMinor, minorToInput, formatMoney } from "@/lib/money";
+import { dealBreakdown, defaultBookingFee, toMinor, minorToInput, formatMoney } from "@/lib/money";
+import { paymentTotals } from "@/domain/money/ledger";
 
 describe("money parsing", () => {
   it("parses amounts with commas and symbols", () => {

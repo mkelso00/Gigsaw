@@ -1,5 +1,6 @@
 "use server";
 
+import { settlesNow } from "@/domain/bookings/status";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { owedOnInvoice } from "@/lib/act-invoice-rules";
@@ -53,6 +54,7 @@ export async function markPaid(_: FormState, form: FormData): Promise<FormState>
           direction,
           kind: direction === "IN" ? "BALANCE" : "SETTLEMENT",
           amountMinor: amount,
+          currency: b.currency,
           paidAt: zonedToUtc(today, "12:00", b.timezone),
           note: "Marked paid from Payments",
         };
@@ -62,7 +64,7 @@ export async function markPaid(_: FormState, form: FormData): Promise<FormState>
         log.push({ entityId: b.id, action: direction === "IN" ? "payment received" : "payment sent", detail: formatMoney(amount, b.currency) });
         // Paid both ways and the gig has happened: it's settled.
         const after = outstanding({ ...b, payments: [...b.payments, payment] });
-        if (b.status === "CONFIRMED" && b.setStart < now && after.toCollect === 0 && after.toPay === 0) {
+        if (settlesNow(b, after, now)) {
           settled.push(b.id);
           log.push({ entityId: b.id, action: "settled", detail: "paid in and out" });
         }

@@ -11,7 +11,8 @@
 // to the act, both with DIRECT_NOTE, so neither shows as owed and the act's invoice reads paid.
 // Plain functions, no database.
 
-import { dealBreakdown, paymentTotals, type DealInput } from "./money";
+import { dealBreakdown, type DealInput } from "./money";
+import { paymentTotals } from "@/domain/money/ledger";
 
 export const PAY_PLANS = ["FULL", "BALANCE_CASH", "DEPOSIT_CASH", "DEPOSIT_TRANSFER"] as const;
 export type PayPlan = (typeof PAY_PLANS)[number];

@@ -13,7 +13,7 @@ test("gigs added with no venue: find them all with the No venue filter and delet
   for (const d of [20, 27, 34]) gigs.push(await createBooking({ artistId: act.id, venueId: null, status: "PENDING", ...at(d) }));
   await db().booking.updateMany({ where: { id: { in: gigs.map((g) => g.id) } }, data: { eventName: name } });
   // One of them has a payment: it's archived, not deleted, so no money is lost.
-  await db().payment.create({ data: { bookingId: gigs[2].id, direction: "IN", kind: "DEPOSIT", amountMinor: 5_000, paidAt: new Date() } });
+  await db().payment.create({ data: { bookingId: gigs[2].id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 5_000, paidAt: new Date() } });
 
   await page.goto(`/bookings?venue=none&q=${encodeURIComponent(name)}`);
   await expect(page.getByRole("row").filter({ hasText: "No venue" })).toHaveCount(3);

@@ -162,6 +162,7 @@ export async function placeCardPayment(id: string, _: FormState, form: FormData)
           direction: "IN",
           kind: p.kind,
           amountMinor: p.amountMinor,
+          currency: card.currency,
           paidAt: card.paidAt,
           note: card.refundedMinor ? `Paid by card, ${formatMoney(card.refundedMinor, card.currency)} refunded in Stripe` : "Paid by card",
           cardPaymentId: card.id,

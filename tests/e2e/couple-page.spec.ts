@@ -20,7 +20,7 @@ test("the couple's page shows what's paid and what's left, never an act's fee", 
     artistFeeMinor: 60_000,
   });
   await db().booking.update({ where: { id: b.id }, data: { eventId: wedding.id, dealType: "BUY_SELL", vatPct: 0, bookingFeeMinor: 0 } });
-  await db().payment.create({ data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 25_000, paidAt: new Date() } });
+  await db().payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 25_000, paidAt: new Date() } });
 
   const couple = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {

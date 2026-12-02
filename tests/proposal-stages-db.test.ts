@@ -262,7 +262,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
     const { q, contact, act } = await makeProposal({ depositMinor: 50_000 });
     const done = await accept(q.token!, q.id);
     const [b] = await prisma.booking.findMany({ where: { eventId: done.eventId } });
-    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date() } });
     state.sent = [];
     const { secureEvent } = await import("@/lib/secure-event");
     const runs = await Promise.all([secureEvent(done.eventId), secureEvent(done.eventId), secureEvent(done.eventId)]);
@@ -291,7 +291,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
 
     // A payment later doesn't send it again.
     const { secureEvent } = await import("@/lib/secure-event");
-    await prisma.payment.create({ data: { bookingId: bookings[0].id, direction: "IN", kind: "BALANCE", amountMinor: 10_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: bookings[0].id, direction: "IN", currency: "GBP", kind: "BALANCE", amountMinor: 10_000, paidAt: new Date() } });
     expect((await secureEvent(done.eventId)).told).toBe(false);
     expect(to(contact.email)).toHaveLength(1);
   });
@@ -331,7 +331,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
         depositMinor: o.depositMinor,
       },
     });
-    if (o.paidMinor) await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: o.paidMinor, paidAt: new Date() } });
+    if (o.paidMinor) await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: o.paidMinor, paidAt: new Date() } });
     return { customer, act, event, b };
   };
 
@@ -430,7 +430,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
     const { q, contact } = await makeProposal({ depositMinor: 50_000 });
     const done = await accept(q.token!, q.id);
     const [b] = await prisma.booking.findMany({ where: { eventId: done.eventId } });
-    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "BALANCE", amountMinor: 110_000, paidAt: new Date(), note: DIRECT_NOTE } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "BALANCE", amountMinor: 110_000, paidAt: new Date(), note: DIRECT_NOTE } });
     state.sent = [];
     const r = await secureEvent(done.eventId);
     expect(r.secured).toBe(false);
@@ -438,7 +438,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
     expect(to(contact.email)).toHaveLength(0);
     expect(await prisma.reminder.count({ where: { kind: "EV_GATE", recipient: `event:${done.eventId}` } })).toBe(0);
     // The deposit itself, paid to the business: booked.
-    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date() } });
+    await prisma.payment.create({ data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date() } });
     expect((await secureEvent(done.eventId)).secured).toBe(true);
   });
 
@@ -474,7 +474,7 @@ describeDb("proposal reminders, answers and the wedding's secure gate (database)
         },
       });
       await prisma.payment.create({
-        data: { bookingId: b.id, direction: "IN", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date(), note: "Paid by card", cardPaymentId: card.id },
+        data: { bookingId: b.id, direction: "IN", currency: "GBP", kind: "DEPOSIT", amountMinor: 50_000, paidAt: new Date(), note: "Paid by card", cardPaymentId: card.id },
       });
       expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("HOLD");
       state.sent = [];

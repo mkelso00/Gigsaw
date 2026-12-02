@@ -87,22 +87,7 @@ export function dealBreakdown(d: DealInput): DealBreakdown {
   return { grossMinor: gross, bookingFeeMinor: fee, vatMinor: vat, totalDueMinor: gross + fee + vat, agencyMinor: agency + fee, artistMinor: artist };
 }
 
-export type PaymentLike = { direction: string; kind: string; amountMinor: number };
-
-export function paymentTotals(payments: PaymentLike[]) {
-  let receivedMinor = 0;
-  let paidOutMinor = 0;
-  let depositReceivedMinor = 0;
-  for (const p of payments) {
-    if (p.direction === "IN") {
-      receivedMinor += p.amountMinor;
-      if (p.kind === "DEPOSIT") depositReceivedMinor += p.amountMinor;
-    } else {
-      paidOutMinor += p.amountMinor;
-    }
-  }
-  return { receivedMinor, paidOutMinor, depositReceivedMinor };
-}
+// What's been paid and what's still owed on a gig: src/domain/money/ledger.ts.
 
 /**
  * The agency's default booking fee for a new booking, if it gets one. Weddings and private events

@@ -5,6 +5,7 @@ import { Combobox } from "@/components/combobox";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Field } from "@/components/ui";
 import { MoneyFields } from "@/components/money-fields";
+import { statusChoices } from "@/domain/bookings/status";
 import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, CURRENCIES, EVENT_TYPES, EVENT_TYPE_LABELS, TIMEZONES } from "@/lib/constants";
 import type { FormState } from "@/lib/forms";
 import { dealBreakdown, minorToInput } from "@/lib/money";
@@ -84,7 +85,8 @@ export function BookingForm({
           </Field>
           <Field label="Status" hint="Awaiting confirmation sends the act an offer to accept or decline">
             <select name="status" defaultValue={booking?.status ?? "PENDING"} className="input">
-              {BOOKING_STATUSES.map((s) => (
+              {/* Editing: only the changes the status rules allow from where it is (src/domain/bookings/status.ts). */}
+              {(booking ? statusChoices(booking.status, booking) : BOOKING_STATUSES).map((s) => (
                 <option key={s} value={s}>
                   {BOOKING_STATUS_LABELS[s]}
                 </option>

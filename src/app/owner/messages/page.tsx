@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 export default async function OwnerMessagesPage() {
   await requireOwner();
-  const messages = await prisma.message.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { agency: { select: { name: true } } } });
+  const messages = await prisma.message.findMany({
+    // What's kept to send a failed message again holds its links in full: never loaded for a page.
+    omit: { retryPayload: true }, orderBy: { createdAt: "desc" }, take: 200, include: { agency: { select: { name: true } } } });
   const status = (on: boolean, what: string, keys: string) => (
     <div className="card flex-1 p-5">
       <div className="flex items-center gap-2 text-sm font-medium">

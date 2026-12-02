@@ -7,7 +7,8 @@ import { csvResponse, toCsv } from "@/lib/csv";
 import { getSettings, prisma } from "@/lib/db";
 import { arrivalFor } from "@/lib/bookings";
 import { ARRIVAL_STATE_LABELS } from "@/lib/arrival";
-import { dealBreakdown, fromMinor, paymentTotals } from "@/lib/money";
+import { fromMinor } from "@/lib/money";
+import { gigBalance } from "@/domain/money/ledger";
 import { localDateKey, localTime, zonedToUtc } from "@/lib/time";
 
 export async function GET(req: NextRequest) {
@@ -39,8 +40,8 @@ export async function GET(req: NextRequest) {
 
   const now = new Date();
   const rows = bookings.map((b) => {
-    const d = dealBreakdown(b);
-    const t = paymentTotals(b.payments);
+    const t = gigBalance(b);
+    const d = t.deal;
     const a = arrivalFor(b, settings, now);
     const m = (v: number) => fromMinor(v, b.currency).toFixed(b.currency === "JPY" ? 0 : 2);
     return [
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
       m(d.agencyMinor),
       m(d.artistMinor),
       m(t.receivedMinor),
-      m(Math.max(0, d.totalDueMinor - t.receivedMinor)),
+      m(t.toCollectMinor),
       m(t.paidOutMinor),
       ARRIVAL_STATE_LABELS[a.state],
       a.arrivedAt ? localTime(a.arrivedAt, b.timezone) : "",

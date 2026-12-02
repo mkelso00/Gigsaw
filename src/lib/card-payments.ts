@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 import { clientRecipient, leadPersonSelect } from "./client-recipient";
 import { prisma } from "./db";
 import { appUrl, sendEmail } from "./messaging";
-import { dealBreakdown, formatMoney, paymentTotals } from "./money";
+import { dealBreakdown, formatMoney } from "./money";
+import { addUp, gigBalance } from "@/domain/money/ledger";
 import { allocate, amountDue, isPayKind, PAY_KIND_LABELS, type PayGig, type PayKind } from "./pay-links";
 import { directTotals, isDirectPlan } from "./pay-plan";
 import { secureEventQuietly } from "./secure-event";
@@ -114,10 +115,11 @@ function payTarget(link: FullPayLink) {
   const live = agency.status === "ACTIVE";
   if (link.booking) {
     const b = link.booking;
-    const d = dealBreakdown(b);
+    const owed = gigBalance(b);
+    const d = owed.deal;
     const where = b.venue ? ` at ${b.venue.name}${b.venue.city ? `, ${b.venue.city}` : ""}` : "";
     const day = formatDate(b.arriveBy, b.timezone);
-    const gigs: PayGig[] = [b];
+    const gigs: (PayGig & { currency: string })[] = [b];
     const lines: [string, number][] = [[`Performance by ${actFor(b)}${where} on ${day}${b.eventName ? ` (${b.eventName})` : ""}`, d.grossMinor]];
     if (d.bookingFeeMinor) lines.push(["Booking fee", d.bookingFeeMinor]);
     return {
@@ -131,8 +133,8 @@ function payTarget(link: FullPayLink) {
       lines,
       vatMinor: d.vatMinor,
       vatLabel: d.vatMinor ? `VAT at ${b.vatPct}%` : "",
-      totalMinor: d.totalDueMinor,
-      paidMinor: paymentTotals(b.payments).receivedMinor,
+      totalMinor: owed.dueMinor,
+      paidMinor: owed.receivedMinor,
       dueMinor: amountDue(kind, gigs),
       depositMinor: b.depositMinor,
       gigs,
@@ -144,23 +146,11 @@ function payTarget(link: FullPayLink) {
     };
   }
   const e = link.event!;
-  const gigs: PayGig[] = e.bookings;
-  let vat = 0;
-  let fees = 0;
-  let total = 0;
-  let paid = 0;
-  let deposits = 0;
-  const lines: [string, number][] = [];
-  for (const b of e.bookings) {
-    const d = dealBreakdown(b);
-    lines.push([actFor(b), d.grossMinor]);
-    vat += d.vatMinor;
-    fees += d.bookingFeeMinor;
-    total += d.totalDueMinor;
-    paid += paymentTotals(b.payments).receivedMinor;
-    deposits += b.depositMinor;
-  }
-  if (fees) lines.push(["Booking fee", fees]);
+  const gigs: (PayGig & { currency: string })[] = e.bookings;
+  // The event's money in all, from the ledger: the same sums as the event page and the customer's invoice.
+  const sums = addUp(e.bookings);
+  const lines: [string, number][] = e.bookings.map((b) => [actFor(b), dealBreakdown(b).grossMinor]);
+  if (sums.bookingFeeMinor) lines.push(["Booking fee", sums.bookingFeeMinor]);
   const day = formatDate(new Date(`${e.date}T12:00:00Z`), "UTC");
   return {
     link,
@@ -171,13 +161,13 @@ function payTarget(link: FullPayLink) {
     what: `${e.name}, ${day}`,
     reference: e.bookings[0]?.reference ?? "",
     lines,
-    vatMinor: vat,
-    vatLabel: vat ? "VAT" : "",
-    totalMinor: total,
-    paidMinor: paid,
+    vatMinor: sums.vatMinor,
+    vatLabel: sums.vatMinor ? "VAT" : "",
+    totalMinor: sums.dueMinor,
+    paidMinor: sums.receivedMinor,
     // Paying the acts direct: only the deposit is ours to take by card, never an act's fee.
     dueMinor: isDirectPlan(e.payPlan) ? Math.min(amountDue(kind, gigs), directTotals(e.bookings).usLeft) : amountDue(kind, gigs),
-    depositMinor: deposits,
+    depositMinor: sums.depositMinor,
     gigs,
     payer: e.customer ? { name: e.customer.name, email: e.customer.email } : null,
     // The event's lead agent, or failing that the first act's.
@@ -210,6 +200,7 @@ const UNMATCHED_REASONS = {
   NOT_CONNECTED: "It was paid into a Stripe account that's no longer connected to Gigsaw.",
   NO_LINK: "The payment link, or the booking or event it was for, was deleted before the payment came in.",
   NO_BOOKINGS: "There were no bookings left on the link to put it against.",
+  WRONG_CURRENCY: "It was paid in a different currency from the booking, so it can't count towards what's owed as it is.",
 } as const;
 
 const paymentIntentOf = (pi: string | { id: string } | null | undefined) => (typeof pi === "string" ? pi : (pi?.id ?? ""));
@@ -268,6 +259,8 @@ export async function recordCardPayment(s: CheckoutSession, accountId: string): 
   }
   const amount = s.amount_total;
   const currency = s.currency.toUpperCase();
+  // Money in one currency never counts against amounts owed in another (e.g. the booking's currency was changed after the link was opened).
+  if (gigs.some((g) => g.currency !== currency)) return keepUnmatched(s, accountId, agency.id, "WRONG_CURRENCY");
   const paidAt = new Date();
   const parts = allocate(t.kind, amount, gigs);
   const money = formatMoney(amount, currency);
@@ -294,6 +287,7 @@ export async function recordCardPayment(s: CheckoutSession, accountId: string): 
           direction: "IN",
           kind: p.kind,
           amountMinor: p.amountMinor,
+          currency,
           paidAt,
           note: "Paid by card",
           cardPaymentId: card.id,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Invoice } from "@/components/invoice";
-import { dealBreakdown, paymentTotals } from "@/lib/money";
+import { gigBalance } from "@/domain/money/ledger";
 import { loadPrintable } from "@/lib/print";
 import { cardPaymentsReady } from "@/lib/card-payments";
 import { prisma } from "@/lib/db";
@@ -13,9 +13,10 @@ export const metadata: Metadata = { title: "Invoice" };
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { booking: b, settings, user } = await loadPrintable(id);
-  const d = dealBreakdown(b);
-  const paid = paymentTotals(b.payments).receivedMinor;
-  const balance = Math.max(0, d.totalDueMinor - paid);
+  const owed = gigBalance(b);
+  const d = owed.deal;
+  const paid = owed.receivedMinor;
+  const balance = owed.toCollectMinor;
   // The card payment link, if one's been made and there's something to pay.
   const payLink =
     balance > 0 && (await cardPaymentsReady(user.agency!))

@@ -403,6 +403,7 @@ export async function addDemoData(prisma: Db, opts: { agencyId: string; leadAgen
         direction: "IN",
         kind: "DEPOSIT",
         amountMinor: o.paid.deposit * 100,
+        currency: "GBP",
         paidAt: new Date(Math.min(now.getTime(), sched.arriveBy.getTime() - 30 * DAY)),
       });
     if (o.paid?.in)
@@ -410,6 +411,7 @@ export async function addDemoData(prisma: Db, opts: { agencyId: string; leadAgen
         direction: "IN",
         kind: "BALANCE",
         amountMinor: o.paid.in,
+        currency: "GBP",
         paidAt: new Date(Math.min(now.getTime(), sched.arriveBy.getTime() + 10 * DAY)),
       });
     if (o.paid?.out)
@@ -417,6 +419,7 @@ export async function addDemoData(prisma: Db, opts: { agencyId: string; leadAgen
         direction: "OUT",
         kind: "SETTLEMENT",
         amountMinor: o.paid.out,
+        currency: "GBP",
         paidAt: new Date(Math.min(now.getTime(), sched.arriveBy.getTime() + 7 * DAY)),
       });
     const promoter = o.promoter === undefined ? (o.venue ? (payerOf.get(o.venue.id) ?? null) : null) : o.promoter;

@@ -21,7 +21,8 @@ import {
   type TaskKey,
 } from "./event-plan";
 import { appUrl, sendEmail, sendPush, sendSms } from "./messaging";
-import { dealBreakdown, formatMoney, paymentTotals, type DealInput, type PaymentLike } from "./money";
+import { dealBreakdown, formatMoney } from "./money";
+import { addUp, type LedgerGig } from "@/domain/money/ledger";
 import { actName } from "./constants";
 import { messageFor } from "./message-templates";
 import { recipientsForGigs } from "./people";
@@ -36,40 +37,29 @@ export { JOURNEY_LIVE, missedAtLaunch } from "./event-plan";
 // booking linked to the event, so the acts only ever see their own gig and fee, while the
 // customer's money (sale, VAT, payments) is added up across all of them.
 
-type MoneyBooking = DealInput & { status: string; currency: string; payments: PaymentLike[] };
+type MoneyBooking = LedgerGig & { status: string; currency: string };
 
-/** The customer's money for an event, added up across its acts (cancelled gigs left out). */
+/**
+ * The customer's money for an event, added up across its acts (cancelled gigs left out), by the ledger
+ * (src/domain/money/ledger.ts). One customer pays for the whole event, so what's outstanding is the
+ * event's in all: money paid over on one act's gig counts against the others.
+ */
 export function eventTotals(bookings: MoneyBooking[]) {
   const live = bookings.filter((b) => b.status !== "CANCELLED");
-  let sale = 0;
-  let fees = 0;
-  let vat = 0;
-  let cost = 0;
-  let received = 0;
-  let deposits = 0;
-  for (const b of live) {
-    const d = dealBreakdown(b);
-    sale += d.grossMinor;
-    fees += d.bookingFeeMinor;
-    vat += d.vatMinor;
-    cost += d.artistMinor;
-    const t = paymentTotals(b.payments);
-    received += t.receivedMinor;
-    deposits += t.depositReceivedMinor;
-  }
+  const t = addUp(live);
   const currency = live[0]?.currency ?? bookings[0]?.currency ?? "GBP";
   return {
     currency,
-    sale,
+    sale: t.saleMinor,
     /** Booking fees on top of the acts' fees, all ours. */
-    fees,
-    vat,
-    total: sale + fees + vat,
-    cost,
-    margin: sale + fees - cost,
-    received,
-    deposits,
-    outstanding: Math.max(0, sale + fees + vat - received),
+    fees: t.bookingFeeMinor,
+    vat: t.vatMinor,
+    total: t.dueMinor,
+    cost: t.costMinor,
+    margin: t.saleMinor + t.bookingFeeMinor - t.costMinor,
+    received: t.receivedMinor,
+    deposits: t.depositReceivedMinor,
+    outstanding: t.netToCollectMinor,
     acts: live.length,
   };
 }
