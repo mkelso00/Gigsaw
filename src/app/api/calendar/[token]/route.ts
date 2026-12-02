@@ -47,7 +47,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   // The same events a connected Google or Outlook calendar gets (src/lib/calendar-sync), built in one place.
   const settings = await getSettings(owner.agencyId);
   // The fee shows on the gigs of the acts this link belongs to directly, not on a band's gigs they're part of.
-  const viewer = { ownActIds: act ? [act.id] : person!.acts.map((a) => a.artistId), person: !act };
+  const viewer = { ownActIds: act ? [act.id] : person!.acts.map((a) => a.artistId), person: !act, personId: act ? null : person!.id };
   const opts = {
     baseUrl: appUrl(),
     viewer,

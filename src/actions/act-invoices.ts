@@ -40,6 +40,6 @@ export async function makeActInvoice(bookingId: string, _: FormState, _form: For
     const r = await issueActInvoice(b.id, { byHand: true });
     if ("skipped" in r) throw new FormError(r.skipped === "Already invoiced" ? "This gig already has an invoice." : r.skipped);
     revalidatePath("/", "layout");
-    return { ok: `Invoice ${r.number} made.` };
+    return { ok: r.numbers ? `Invoices ${r.numbers.join(", ")} made, one for each share.` : `Invoice ${r.number} made.` };
   });
 }

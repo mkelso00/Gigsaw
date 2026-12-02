@@ -330,18 +330,20 @@ model Artist {
   bookBeforeSignupById  String?
   bookBeforeSignupBy    User?     @relation("ArtistBookBeforeSignup", fields: [bookBeforeSignupById], references: [id], onDelete: SetNull)
 
-  login    User?                  @relation("ArtistLogin")
-  slots    VenueSlot[]
-  bookings Booking[]
-  checkIns CheckIn[]
-  members  PersonAct[]
+  login     User?                  @relation("ArtistLogin")
+  slots     VenueSlot[]
+  bookings  Booking[]
+  checkIns  CheckIn[]
+  members   PersonAct[]
   // A band built from other acts, e.g. Wonderlust = Graham McKee Solo + Jo Drummond Solo.
-  partActs ActLink[]              @relation("ActParent")
-  partOf   ActLink[]              @relation("ActChild")
-  away     ArtistUnavailability[]
-  asked    AvailabilityReply[]
-  quoted   QuoteLine[]
-  invoices ActInvoice[]
+  partActs  ActLink[]              @relation("ActParent")
+  partOf    ActLink[]              @relation("ActChild")
+  away      ArtistUnavailability[]
+  asked     AvailabilityReply[]
+  quoted    QuoteLine[]
+  invoices  ActInvoice[]
+  // How the act's pay is split between its people by default (src/lib/pay-split.ts). None: all to its payee.
+  payShares ActPayShare[]
 
   @@index([agencyId, importRef])
   @@index([agencyId])
@@ -546,8 +548,11 @@ model Booking {
   availabilityReplies  AvailabilityReply[]
   // The quote line this booking was made from, when a customer accepted a quote.
   quoteLines           QuoteLine[]
-  // Self-billing invoices for the act's fee: at most one live (issued or paid), plus any voided.
+  // Self-billing invoices for the act's fee: one live (issued or paid) for the act's payee, or one for each person's
+  // share when the pay is split (src/lib/pay-split.ts), plus any voided.
   actInvoices          ActInvoice[]
+  // The pay split for this gig only, instead of the act's (src/lib/pay-split.ts). None: the act's.
+  payShares            BookingPayShare[]
 
   @@unique([agencyId, reference])
   @@index([agencyId, setStart])
@@ -812,50 +817,53 @@ model Reminder {
 // A person: a musician in one or more acts, a venue manager, someone at a promoter, and so on.
 // Their company is either a venue or another company (a contact).
 model Person {
-  id                    String          @id @default(cuid())
+  id                    String            @id @default(cuid())
   agencyId              String
-  agency                Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency                Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   // The record's id in the system it was imported from, e.g. an Overture contact id, so re-importing updates rather than duplicates.
   importRef             String?
   firstName             String
-  surname               String          @default("")
-  alias                 String          @default("") // stage or known-as name
-  pronouns              String          @default("")
-  email                 String          @default("")
-  phone                 String          @default("")
-  social                String          @default("")
-  website               String          @default("")
-  address               String          @default("")
-  notes                 String          @default("")
+  surname               String            @default("")
+  alias                 String            @default("") // stage or known-as name
+  pronouns              String            @default("")
+  email                 String            @default("")
+  phone                 String            @default("")
+  social                String            @default("")
+  website               String            @default("")
+  address               String            @default("")
+  notes                 String            @default("")
   venueId               String?
-  venue                 Venue?          @relation("PersonVenue", fields: [venueId], references: [id], onDelete: SetNull)
+  venue                 Venue?            @relation("PersonVenue", fields: [venueId], references: [id], onDelete: SetNull)
   companyId             String?
-  company               Contact?        @relation("PersonCompany", fields: [companyId], references: [id], onDelete: SetNull)
-  jobTitle              String          @default("") // their role at the venue or company, e.g. "General manager"
-  calendarToken         String          @unique @default(cuid())
-  demo                  Boolean         @default(false)
-  createdAt             DateTime        @default(now())
+  company               Contact?          @relation("PersonCompany", fields: [companyId], references: [id], onDelete: SetNull)
+  jobTitle              String            @default("") // their role at the venue or company, e.g. "General manager"
+  calendarToken         String            @unique @default(cuid())
+  demo                  Boolean           @default(false)
+  createdAt             DateTime          @default(now())
   // Pay details, for a musician in an act: they fill them in from their own login (Your details), and the act's
   // invoices go to them when they're the act's payee (src/lib/payee.ts). Bank and NI number: the person themself
   // and the agency's admins only. `address` above is their postal address, used on the invoices too.
-  bankAccountName       String          @default("")
-  bankSortCode          String          @default("")
-  bankAccountNumber     String          @default("")
-  vatRegistered         Boolean         @default(false)
-  vatNumber             String          @default("")
-  niNumber              String          @default("")
+  bankAccountName       String            @default("")
+  bankSortCode          String            @default("")
+  bankAccountNumber     String            @default("")
+  vatRegistered         Boolean           @default(false)
+  vatNumber             String            @default("")
+  niNumber              String            @default("")
   detailsCompletedAt    DateTime?
   // The self-billing agreement, as on Artist: when they last agreed from their own login, and the wording agreed to.
   selfBillingAgreedAt   DateTime?
-  selfBillingAgreedText String          @default("")
+  selfBillingAgreedText String            @default("")
   acts                  PersonAct[]
   standIns              BookingLineup[]
-  login                 User?           @relation("PersonLogin")
-  leadOf                Artist[]        @relation("ActLead")
+  login                 User?             @relation("PersonLogin")
+  leadOf                Artist[]          @relation("ActLead")
   // Where they're the client's lead contact (src/lib/client-recipient.ts).
-  leadForBookings       Booking[]       @relation("BookingClientContact")
-  leadForVenues         Venue[]         @relation("VenueLeadContact")
-  leadForCompanies      Contact[]       @relation("CompanyLeadContact")
+  leadForBookings       Booking[]         @relation("BookingClientContact")
+  leadForVenues         Venue[]           @relation("VenueLeadContact")
+  leadForCompanies      Contact[]         @relation("CompanyLeadContact")
+  // Their share of acts' pay, by default and for single gigs (src/lib/pay-split.ts).
+  actPayShares          ActPayShare[]
+  gigPayShares          BookingPayShare[]
 
   @@index([agencyId, importRef])
   @@index([agencyId])
@@ -1369,9 +1377,15 @@ model ActInvoice {
   artist              Artist?   @relation(fields: [artistId], references: [id], onDelete: SetNull)
   bookingId           String?
   booking             Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  // The booking's id while this invoice is live (ISSUED or PAID), cleared when it's voided. Unique, so the
-  // database itself refuses a second live invoice for one booking, however two servers race.
-  liveBookingId       String?   @unique
+  // The booking's id while this invoice is live (ISSUED or PAID), cleared when it's voided.
+  liveBookingId       String?
+  // What this invoice is the live one for, cleared with liveBookingId: the booking's id for the whole act fee, or
+  // "<bookingId>:<personId>" for one person's share of a split (src/lib/pay-split.ts). Unique, so the database itself
+  // refuses a second live invoice for one booking (or one share of it), however two servers race.
+  liveKey             String?   @unique
+  // The person's share of the act's fee, in hundredths of a percent (2500 is 25%), when the pay is split. Null: the
+  // whole fee.
+  shareBp             Int?
   // Numbered per agency, SB-0001 and up, never reused (a voided number stays voided).
   seq                 Int
   number              String
@@ -1420,6 +1434,7 @@ model ActInvoice {
   @@index([artistId, issuedAt])
   @@index([payeePersonId])
   @@index([bookingId])
+  @@index([liveBookingId])
 }
 
 // The business's logo for its emails, served at /brand/<agencyId>/logo (email apps need a link, not
@@ -1444,6 +1459,33 @@ model BookingLineup {
   person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
   change    String // IN | OUT
   createdAt DateTime @default(now())
+
+  @@unique([bookingId, personId])
+  @@index([personId])
+}
+
+// Splitting an act's pay between its people by percentage (src/lib/pay-split.ts): the act's default split, and one
+// gig's own split instead of it. Shares are in hundredths of a percent (2500 is 25%) and add up to 100%. No rows:
+// all of it to the act's payee, as before (src/lib/payee.ts).
+model ActPayShare {
+  id       String @id @default(cuid())
+  artistId String
+  act      Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  personId String
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  bp       Int
+
+  @@unique([artistId, personId])
+  @@index([personId])
+}
+
+model BookingPayShare {
+  id        String  @id @default(cuid())
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  personId  String
+  person    Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  bp        Int
 
   @@unique([bookingId, personId])
   @@index([personId])

@@ -67,7 +67,7 @@ describeDb("act invoices (database)", () => {
     for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) f.append(k, x);
     return f;
   };
-  const live = (bookingId: string) => prisma.actInvoice.findUnique({ where: { liveBookingId: bookingId } });
+  const live = (bookingId: string) => prisma.actInvoice.findFirst({ where: { liveBookingId: bookingId } });
 
   beforeAll(async () => {
     ({ prisma } = await import("@/lib/db"));

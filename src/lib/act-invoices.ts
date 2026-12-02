@@ -12,20 +12,27 @@ import {
   issueDecision,
   owedOnInvoice,
   paidOutMinor,
+  paidTowards,
+  paymentNoteFor,
+  wantedInvoices,
   type IssueDecision,
 } from "./act-invoice-rules";
 import { prisma } from "./db";
 import { formatMoney } from "./money";
-import { loadPayActs, payeeFor } from "./payee-server";
+import { peopleOf, type PayAct, type PayPerson } from "./payee";
+import { loadPayActs, loadPayPeople, payeeFor, splitFor, type PaySplit } from "./payee-server";
 import { outstanding } from "./payments";
 import { agreementInForce } from "./self-billing";
 import { formatDate, localDateKey, zonedToUtc } from "./time";
+
+export { paymentNoteFor };
 
 // Self-billing invoices for acts, in the database. The rules (when one is made, when it's replaced)
 // are in ./act-invoice-rules.ts. Every change here runs in a transaction that locks the booking row
 // first, and numbers are taken with the agency row locked, so two servers (or the scheduler and an
 // act checking out at the same moment) can't make two invoices for one gig or reuse a number. The
-// unique liveBookingId is the last word if anything gets past that.
+// unique liveKey is the last word if anything gets past that: one live invoice per gig, or per share
+// of it when the act's pay is split (src/lib/pay-split.ts).
 
 /** The client inside prisma.$transaction (the app's extended one, so not Prisma.TransactionClient). */
 export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -34,26 +41,64 @@ const DAY = 86_400_000;
 const bookingInclude = {
   artist: true,
   venue: { select: { name: true, city: true } },
-  payments: { select: { direction: true, amountMinor: true, paidAt: true } },
+  payments: { select: { direction: true, amountMinor: true, paidAt: true, note: true } },
   checkIns: { where: { kind: "DEPARTED" }, select: { kind: true } },
+  lineup: { select: { personId: true, change: true, person: { select: { firstName: true, surname: true, alias: true } } } },
+  payShares: { select: { personId: true, bp: true } },
+  // The live invoices (issued or paid), oldest first.
+  actInvoices: {
+    where: { status: { not: "VOID" } },
+    select: { id: true, number: true, status: true, seq: true, totalMinor: true, liveKey: true, payeePersonId: true, payeeName: true, shareBp: true },
+    orderBy: { seq: "asc" },
+  },
 } satisfies Prisma.BookingInclude;
 type BookingRow = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 type Payee = ReturnType<typeof payeeFor>;
-type BookingForInvoice = BookingRow & { payee: Payee };
+type BookingForInvoice = BookingRow & { payee: Payee; split: PaySplit };
 
-/** The bookings with who each one's invoice goes to, and their details (see src/lib/payee.ts). */
-async function withPayees<T extends BookingRow>(rows: T[], db: Tx = prisma): Promise<(T & { payee: Payee })[]> {
-  const byAgency = new Map<string, string[]>();
-  for (const b of rows) if (b.artistId) byAgency.set(b.agencyId, [...(byAgency.get(b.agencyId) ?? []), b.artistId]);
-  const payees = new Map<string, Payee>();
-  for (const [agencyId, ids] of byAgency) for (const [id, act] of await loadPayActs(agencyId, ids, db)) payees.set(id, payeeFor(act));
-  return rows.map((b) => ({ ...b, payee: (b.artistId && payees.get(b.artistId)) || null }));
+/**
+ * The bookings with who each one's invoice goes to, and their details (see src/lib/payee.ts), and the pay split for
+ * each (src/lib/pay-split.ts) with every share's amount and details.
+ */
+async function withPayees<T extends BookingRow>(rows: T[], db: Tx = prisma): Promise<(T & { payee: Payee; split: PaySplit })[]> {
+  const byAgency = new Map<string, T[]>();
+  for (const b of rows) if (b.artistId) byAgency.set(b.agencyId, [...(byAgency.get(b.agencyId) ?? []), b]);
+  const acts = new Map<string, PayAct>();
+  const others = new Map<string, PayPerson>();
+  for (const [agencyId, list] of byAgency) {
+    const loaded = await loadPayActs(
+      agencyId,
+      list.map((b) => b.artistId!),
+      db,
+    );
+    for (const [id, act] of loaded) acts.set(id, act);
+    // Anyone with a share or on the line-up who isn't in the act: stand-ins, mostly.
+    const inActs = new Set([...loaded.values()].flatMap((a) => peopleOf(a).map((p) => p.id)));
+    const ids = list.flatMap((b) => [
+      ...b.lineup.map((l) => l.personId),
+      ...b.payShares.map((s) => s.personId),
+      ...(loaded.get(b.artistId!)?.payShares ?? []).map((s) => s.personId),
+    ]);
+    for (const [id, p] of await loadPayPeople(
+      agencyId,
+      ids.filter((id) => !inActs.has(id)),
+      db,
+    ))
+      others.set(id, p);
+  }
+  return rows.map((b) => {
+    const act = b.artistId ? acts.get(b.artistId) : undefined;
+    if (!act) return { ...b, payee: null, split: { kind: "none" } };
+    return { ...b, payee: payeeFor(act), split: splitFor(act, b, actFeeMinor(b), others) };
+  });
 }
 
-/** What the invoice says it's for. The act's own fee only: nothing about what the venue or customer pays. */
-function describe(b: BookingForInvoice) {
+/** What the invoice says it's for. The act's own fee (or the person's share of it) only: nothing about what the venue or customer pays. */
+function describe(b: BookingForInvoice, shareBp: number | null) {
   const where = b.venue ? ` at ${b.venue.name}${b.venue.city ? `, ${b.venue.city}` : ""}` : "";
-  return `Live performance by ${b.artist?.name ?? "the act"}${where} on ${formatDate(b.setStart, b.timezone)}${b.eventName ? ` (${b.eventName})` : ""}`;
+  const what = `performance by ${b.artist?.name ?? "the act"}${where} on ${formatDate(b.setStart, b.timezone)}${b.eventName ? ` (${b.eventName})` : ""}`;
+  // A share of a split: never the percentage or the act's whole fee, which would say what the others are paid.
+  return shareBp == null ? `Live ${what}` : `Share of the fee for live ${what}`;
 }
 
 async function lockBooking(tx: Tx, bookingId: string) {
@@ -69,43 +114,70 @@ async function nextSeq(tx: Tx, agencyId: string) {
   return (last._max.seq ?? 0) + 1;
 }
 
-/** Make the invoice for a locked booking that has no live one, if the rules say so. */
-async function createFor(tx: Tx, b: BookingForInvoice, now: Date, byHand: boolean, note = ""): Promise<IssueDecision & { number?: string }> {
+/**
+ * Make the invoices a locked booking should have and hasn't got, if the rules say so: the payee's, or one for each
+ * share of a split pay. Nothing while it has a live invoice that isn't one of those (the split was changed, say):
+ * that one's replaced first (reconcileActInvoice). `note` is by liveKey ("" for any other).
+ */
+async function createFor(
+  tx: Tx,
+  b: BookingForInvoice,
+  now: Date,
+  byHand: boolean,
+  note: string | Map<string, string> = "",
+): Promise<IssueDecision & { number?: string; numbers?: string[] }> {
   const d = issueDecision(b, now, byHand);
-  if (!d.issue || !b.artist || !b.payee) return d;
-  const seq = await nextSeq(tx, b.agencyId);
-  const snap = invoiceSnapshot(b.artist.name, b.payee);
-  const amounts = invoiceAmounts(d.netMinor, snap.actVatNumber);
-  const paidOut = paidOutMinor(b.payments);
+  if (!d.issue || !b.artist) return d;
+  const wanted = wantedInvoices(b.id, d, b.payee);
+  const live = await tx.actInvoice.findMany({ where: { liveBookingId: b.id }, select: { liveKey: true } });
+  const keys = new Set(wanted.map((w) => w.key));
+  if (live.some((l) => !l.liveKey || !keys.has(l.liveKey))) return { issue: false, reason: "Already invoiced" };
+  const have = new Set(live.map((l) => l.liveKey));
+  const missing = wanted.filter((w) => !have.has(w.key));
+  if (!missing.length) return { issue: false, reason: "Already invoiced" };
+  const numbers: string[] = [];
+  for (const w of missing) {
+    const seq = await nextSeq(tx, b.agencyId);
+    const snap = invoiceSnapshot(b.artist.name, w.payee);
+    const amounts = invoiceAmounts(w.netMinor, snap.actVatNumber);
+    const why = typeof note === "string" ? note : (note.get(w.key) ?? note.get("") ?? "");
+    const inv = await tx.actInvoice.create({
+      data: {
+        agencyId: b.agencyId,
+        artistId: b.artistId,
+        bookingId: b.id,
+        liveBookingId: b.id,
+        liveKey: w.key,
+        shareBp: w.shareBp,
+        seq,
+        number: invoiceNumber(seq),
+        currency: b.currency,
+        ...amounts,
+        status: "ISSUED",
+        issuedAt: now,
+        note: why,
+        bookingRef: b.reference,
+        description: describe(b, w.shareBp),
+        gigDate: b.setStart,
+        ...snap,
+        // Made either way, so pay isn't held up; without a current agreement staff see "No self-billing agreement".
+        selfBillingAgreedAt: agreementInForce(w.payee, now),
+      },
+    });
+    numbers.push(inv.number);
+    await tx.activity.create({
+      data: {
+        agencyId: b.agencyId,
+        entity: "BOOKING",
+        entityId: b.id,
+        action: "act invoice issued",
+        detail: `${inv.number}${w.shareBp != null ? ` to ${w.payee.name}` : ""}${why ? ` (${why})` : ""}`,
+      },
+    });
+  }
   // Already paid in full (staff made one by hand for a gig paid before): it goes straight to paid.
-  const paid = paidOut >= amounts.totalMinor;
-  const lastOut = b.payments.filter((p) => p.direction === "OUT").sort((x, y) => y.paidAt.getTime() - x.paidAt.getTime())[0];
-  const inv = await tx.actInvoice.create({
-    data: {
-      agencyId: b.agencyId,
-      artistId: b.artistId,
-      bookingId: b.id,
-      liveBookingId: b.id,
-      seq,
-      number: invoiceNumber(seq),
-      currency: b.currency,
-      ...amounts,
-      status: paid ? "PAID" : "ISSUED",
-      issuedAt: now,
-      paidAt: paid ? (lastOut?.paidAt ?? now) : null,
-      note,
-      bookingRef: b.reference,
-      description: describe(b),
-      gigDate: b.setStart,
-      ...snap,
-      // Made either way, so pay isn't held up; without a current agreement staff see "No self-billing agreement".
-      selfBillingAgreedAt: agreementInForce(b.payee, now),
-    },
-  });
-  await tx.activity.create({
-    data: { agencyId: b.agencyId, entity: "BOOKING", entityId: b.id, action: "act invoice issued", detail: `${inv.number}${note ? ` (${note})` : ""}` },
-  });
-  return { ...d, number: inv.number };
+  await syncActInvoicePaid([b.id], now, tx);
+  return { ...d, number: numbers[0], numbers };
 }
 
 function isUniqueClash(e: unknown) {
@@ -154,13 +226,14 @@ async function signedOffBookingIds(agencyId?: string) {
 export async function issueActInvoice(
   bookingId: string,
   opts: { now?: Date; byHand?: boolean; auto?: boolean } = {},
-): Promise<{ number: string } | { skipped: string }> {
+): Promise<{ number: string; numbers?: string[] } | { skipped: string }> {
   const now = opts.now ?? new Date();
   try {
     return await prisma.$transaction(async (tx) => {
       const b = await lockBooking(tx, bookingId);
       if (!b) return { skipped: "Booking not found" };
-      if (await tx.actInvoice.findUnique({ where: { liveBookingId: b.id }, select: { id: true } })) return { skipped: "Already invoiced" };
+      if (b.split.kind === "none" && (await tx.actInvoice.findFirst({ where: { liveBookingId: b.id }, select: { id: true } })))
+        return { skipped: "Already invoiced" };
       let byHand = !!opts.byHand;
       if (opts.auto && (await invoiceModeOf(b.agencyId, tx)) === "SIGN_OFF") {
         if (!(await isSignedOff(b.agencyId, b.id, tx))) return { skipped: NOT_SIGNED_OFF };
@@ -168,7 +241,9 @@ export async function issueActInvoice(
         byHand = true;
       }
       const r = await createFor(tx, b, now, byHand);
-      return r.issue && r.number ? { number: r.number } : { skipped: r.issue ? "Not made" : r.reason };
+      if (!r.issue || !r.number) return { skipped: r.issue ? "Not made" : r.reason };
+      // With a split pay, one for each share.
+      return r.numbers && r.numbers.length > 1 ? { number: r.number, numbers: r.numbers } : { number: r.number };
     });
   } catch (e) {
     // Someone else made it a moment ago.
@@ -189,19 +264,38 @@ export async function reconcileActInvoice(invoiceId: string, now = new Date()): 
       const b = first.bookingId ? await lockBooking(tx, first.bookingId) : null;
       const inv = await tx.actInvoice.findUnique({ where: { id: invoiceId } });
       if (!inv || inv.status !== "ISSUED") return null;
-      if (b && paidOutMinor(b.payments) >= inv.totalMinor) {
+      if (b && (paidTowards(b.actInvoices, b.payments).get(inv.id) ?? 0) >= inv.totalMinor) {
         await tx.actInvoice.update({ where: { id: inv.id }, data: { status: "PAID", paidAt: now } });
         return "paid";
       }
       const change = invoiceChange(inv, b);
       if (!change) return null;
-      await tx.actInvoice.update({ where: { id: inv.id }, data: { status: "VOID", voidedAt: now, liveBookingId: null, note: change.reason } });
-      if (b)
-        await tx.activity.create({
-          data: { agencyId: b.agencyId, entity: "BOOKING", entityId: b.id, action: "act invoice voided", detail: `${inv.number}: ${change.reason}` },
+      // This one, and any other unpaid one on the gig that no longer holds either (a change to the split, or to the
+      // fee, touches every share's invoice), so the gig's invoices are made again together.
+      const others = b
+        ? (await tx.actInvoice.findMany({ where: { liveBookingId: b.id, status: "ISSUED", id: { not: inv.id } }, orderBy: { seq: "asc" } })).flatMap((o) => {
+            const c = invoiceChange(o, b);
+            return c ? [{ inv: o, change: c }] : [];
+          })
+        : [];
+      const lower = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+      const notes = new Map<string, string>();
+      for (const v of [{ inv, change }, ...others]) {
+        await tx.actInvoice.update({
+          where: { id: v.inv.id },
+          data: { status: "VOID", voidedAt: now, liveBookingId: null, liveKey: null, note: v.change.reason },
         });
+        if (b)
+          await tx.activity.create({
+            data: { agencyId: b.agencyId, entity: "BOOKING", entityId: b.id, action: "act invoice voided", detail: `${v.inv.number}: ${v.change.reason}` },
+          });
+        if (v.inv.liveKey) notes.set(v.inv.liveKey, `Replaces ${v.inv.number}: ${lower(v.change.reason)}`);
+      }
       if (!change.keep || !b) return "voided";
-      const r = await createFor(tx, b, now, true, `Replaces ${inv.number}: ${change.reason.charAt(0).toLowerCase()}${change.reason.slice(1)}`);
+      // A new share (a stand-in's, say) replaces all of them; one for the same person or payee replaces theirs.
+      const numbers = [inv, ...others.map((o) => o.inv)].map((i) => i.number).join(", ");
+      notes.set("", `Replaces ${numbers}: ${lower(change.reason)}`);
+      const r = await createFor(tx, b, now, true, notes);
       return r.issue ? "reissued" : "voided";
     });
   } catch (e) {
@@ -218,13 +312,21 @@ export async function syncActInvoicePaid(bookingIds: string[], now = new Date(),
   if (!bookingIds.length) return;
   const live = await tx.actInvoice.findMany({
     where: { liveBookingId: { in: bookingIds } },
-    include: { booking: { select: { payments: { select: { direction: true, amountMinor: true, paidAt: true } } } } },
+    include: { booking: { select: { payments: { select: { direction: true, amountMinor: true, paidAt: true, note: true } } } } },
   });
+  // What's been paid towards each, gig by gig (one invoice per share when the pay is split: see paidTowards).
+  const towards = new Map<string, number>();
+  for (const id of new Set(live.map((i) => i.liveBookingId))) {
+    const mine = live.filter((i) => i.liveBookingId === id);
+    for (const [invId, paid] of paidTowards(mine, mine[0]?.booking?.payments ?? [])) towards.set(invId, paid);
+  }
   for (const inv of live) {
     const payments = inv.booking?.payments ?? [];
-    const paid = paidOutMinor(payments) >= inv.totalMinor;
+    const paid = (towards.get(inv.id) ?? 0) >= inv.totalMinor;
     if (paid && inv.status === "ISSUED") {
-      const last = payments.filter((p) => p.direction === "OUT").sort((x, y) => y.paidAt.getTime() - x.paidAt.getTime())[0];
+      const outs = payments.filter((p) => p.direction === "OUT");
+      const own = outs.filter((p) => p.note === paymentNoteFor(inv.number));
+      const last = (own.length ? own : outs).sort((x, y) => y.paidAt.getTime() - x.paidAt.getTime())[0];
       await tx.actInvoice.update({ where: { id: inv.id }, data: { status: "PAID", paidAt: last?.paidAt ?? now } });
     } else if (!paid && inv.status === "PAID") {
       await tx.actInvoice.update({ where: { id: inv.id }, data: { status: "ISSUED", paidAt: null } });
@@ -296,7 +398,7 @@ export async function runActInvoices(now = new Date()) {
   const bookings = new Map((await withPayees(open.flatMap((i) => (i.booking ? [i.booking] : [])))).map((b) => [b.id, b]));
   for (const inv of open) {
     const b = inv.bookingId ? (bookings.get(inv.bookingId) ?? null) : null;
-    const paid = !!b && paidOutMinor(b.payments) >= inv.totalMinor;
+    const paid = !!b && (paidTowards(b.actInvoices, b.payments).get(inv.id) ?? 0) >= inv.totalMinor;
     if (!paid && !invoiceChange(inv, b)) continue;
     try {
       const r = await reconcileActInvoice(inv.id, now);
@@ -379,11 +481,7 @@ export async function weekGigsForSignOff(agencyId: string, range: { gte: Date; l
   const rows = await withPayees(
     await prisma.booking.findMany({
       where: { agencyId, demo: false, artistId: { not: null }, setStart: range, status: { not: "ENQUIRY" } },
-      include: {
-        ...bookingInclude,
-        lineup: { select: { change: true, person: { select: { firstName: true, surname: true, alias: true } } } },
-        actInvoices: { where: { status: { not: "VOID" } }, select: { id: true, number: true, status: true } },
-      },
+      include: bookingInclude,
       orderBy: [{ setStart: "asc" }, { reference: "asc" }],
     }),
   );
@@ -391,16 +489,25 @@ export async function weekGigsForSignOff(agencyId: string, range: { gte: Date; l
     const feeMinor = actFeeMinor(b);
     if (feeMinor <= 0) return [];
     const d = issueDecision(b, now, true);
-    return [{ booking: b, feeMinor, finished: gigFinished(b, now), invoice: b.actInvoices[0] ?? null, waiting: !d.issue && d.waiting ? d.reason : "" }];
+    return [
+      {
+        booking: b,
+        feeMinor,
+        finished: gigFinished(b, now),
+        // The live invoice, or with a split pay, one per share.
+        invoice: b.actInvoices[0] ?? null,
+        invoices: b.actInvoices,
+        // A split that can't be worked out for this gig's line-up: it can't be signed off until it's sorted.
+        splitProblem: b.split.kind === "problem" ? b.split.reason : "",
+        waiting: !d.issue && d.waiting ? d.reason : "",
+      },
+    ];
   });
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // Paying invoices, and undoing it
 // ---------------------------------------------------------------------------------------------------------
-
-/** The note on the payment logged when an invoice is marked paid, which is how undoing it finds the payment again. */
-export const paymentNoteFor = (number: string) => `Invoice ${number}`;
 
 type ActivityLine = { entityId: string; action: string; detail: string };
 
@@ -425,14 +532,23 @@ export async function payActInvoices(agencyId: string, ids: string[], now = new 
     if (bookingIds.length) await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ANY(${bookingIds}) ORDER BY id FOR UPDATE`;
     const invoices = await tx.actInvoice.findMany({
       where: { id: { in: ids }, agencyId, status: "ISSUED" },
-      include: { booking: { include: { payments: true } } },
+      include: {
+        booking: {
+          include: {
+            payments: true,
+            actInvoices: { where: { status: { not: "VOID" } }, select: { id: true, number: true, seq: true, totalMinor: true } },
+          },
+        },
+      },
       orderBy: { seq: "asc" },
     });
     currency = invoices[0]?.currency ?? "GBP";
-    // A gig has one live invoice at most (liveBookingId is unique), so each invoice here is on a gig of its own.
+    // A gig has one live invoice, or one per share when its pay is split: what's paid on it so far, as we go.
+    const paidSoFar = new Map<string, { direction: string; kind: string; amountMinor: number; note: string }[]>();
     for (const inv of invoices) {
       const b = inv.booking;
-      const owed = b ? owedOnInvoice(inv, b.payments) : 0;
+      const before = b ? (paidSoFar.get(b.id) ?? b.payments) : [];
+      const owed = b ? owedOnInvoice(inv, before, b.actInvoices) : 0;
       if (b && owed > 0) {
         const payment = {
           bookingId: b.id,
@@ -443,9 +559,14 @@ export async function payActInvoices(agencyId: string, ids: string[], now = new 
           note: paymentNoteFor(inv.number),
         };
         payments.push(payment);
-        activity.push({ entityId: b.id, action: "payment sent", detail: `${formatMoney(owed, b.currency)} for ${inv.number}` });
-        const after = outstanding({ ...b, payments: [...b.payments, payment] });
-        if (b.status === "CONFIRMED" && b.setStart < now && after.toCollect === 0 && after.toPay === 0) {
+        paidSoFar.set(b.id, [...before, payment]);
+        activity.push({
+          entityId: b.id,
+          action: "payment sent",
+          detail: `${formatMoney(owed, b.currency)} for ${inv.number}${inv.shareBp != null ? ` to ${inv.payeeName}` : ""}`,
+        });
+        const after = outstanding({ ...b, payments: [...before, payment] });
+        if (b.status === "CONFIRMED" && b.setStart < now && after.toCollect === 0 && after.toPay === 0 && !settled.includes(b.id)) {
           settled.push(b.id);
           activity.push({ entityId: b.id, action: "settled", detail: "paid in and out" });
         }
@@ -499,7 +620,7 @@ export async function unpayActInvoices(agencyId: string, ids: string[], now = ne
       count++;
       if (inv.currency === currency) totalMinor += amount;
     }
-    const touched = [...new Set(invoices.flatMap((i) => (i.booking && !notUndone.includes(i.number) ? [i.booking] : [])))];
+    const touched = [...new Map(invoices.flatMap((i) => (i.booking && !notUndone.includes(i.number) ? [[i.booking.id, i.booking] as const] : []))).values()];
     // Back to unpaid: the same check as when a payment is taken off a booking anywhere.
     await syncActInvoicePaid(
       touched.map((b) => b.id),

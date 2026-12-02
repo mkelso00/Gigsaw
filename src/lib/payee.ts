@@ -15,6 +15,7 @@
 // Graham and Jo, from Graham McKee Solo and Jo Drummond Solo).
 
 import type { PayDetails } from "./act-details";
+import type { ShareRow } from "./pay-split";
 
 export type PayHolderFields = PayDetails & {
   vatRegistered: boolean;
@@ -38,6 +39,8 @@ export type PayAct = PayHolderFields & {
   members: PayPerson[];
   /** The people in the acts it's built from (not its own members). */
   partPeople: PayPerson[];
+  /** Its default pay split (src/lib/pay-split.ts). None: all to its payee. */
+  payShares?: ShareRow[];
 };
 
 export type Payee = { kind: "person"; person: PayPerson } | { kind: "act" };

@@ -274,7 +274,7 @@ describeDb("pay details on people (database)", () => {
       expect(await setActLead(act.id, empty, form({ leadPersonId: "someone-else" }))).toEqual({ error: "Choose someone in the act" });
       expect(await setActLead(act.id, empty, form({ leadPersonId: amy.id }))).toMatchObject({ ok: expect.stringContaining("now go to Amy") });
       expect(await lib.issueActInvoice(gig.id)).toMatchObject({ number: expect.any(String) });
-      const inv = await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: gig.id } });
+      const inv = await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } });
       expect(inv).toMatchObject({
         actName: act.name,
         payeeName: `Amy ${amy.surname}`,
@@ -298,7 +298,7 @@ describeDb("pay details on people (database)", () => {
       expect(await setActLead(act.id, empty, form({ leadPersonId: bea.id }))).toMatchObject({ ok: expect.any(String) });
       expect(await lib.reconcileActInvoice(inv.id)).toBe("reissued");
       expect(await prisma.actInvoice.findUniqueOrThrow({ where: { id: inv.id } })).toMatchObject({ status: "VOID", note: "Who it's made out to changed" });
-      expect(await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
+      expect(await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
         payeePersonId: bea.id,
         bankAccountNumber: "30000001",
       });
@@ -313,7 +313,7 @@ describeDb("pay details on people (database)", () => {
       expect(await lib.issueActInvoice(gig.id)).toEqual({ skipped: `Waiting for details from Solo ${people[0].surname}` });
       await prisma.person.update({ where: { id: people[0].id }, data: bank("40000001") });
       expect(await lib.issueActInvoice(gig.id)).toMatchObject({ number: expect.any(String) });
-      expect(await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
+      expect(await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
         payeePersonId: people[0].id,
         bankAccountNumber: "40000001",
       });
@@ -330,7 +330,7 @@ describeDb("pay details on people (database)", () => {
       const act = await newAct(bank("50000001"));
       const gig = await finishedGig(act.id);
       expect(await lib.issueActInvoice(gig.id)).toMatchObject({ number: expect.any(String) });
-      expect(await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
+      expect(await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({
         payeePersonId: null,
         payeeName: act.name,
         bankAccountNumber: "50000001",
@@ -350,7 +350,7 @@ describeDb("pay details on people (database)", () => {
       expect(await prisma.actInvoice.count({ where: { bookingId: gig.id } })).toBe(0);
       await prisma.person.update({ where: { id: people[0].id }, data: bank("60000001") });
       await lib.runActInvoices();
-      expect(await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({ payeePersonId: people[0].id });
+      expect(await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({ payeePersonId: people[0].id });
     });
   });
 

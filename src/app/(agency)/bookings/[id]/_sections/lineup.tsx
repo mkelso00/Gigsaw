@@ -85,7 +85,8 @@ export async function LineupSection({ bookingId, agencyId, artistId, actName }: 
             Add stand-in
           </SubmitButton>
           <p className="text-xs text-ink-500">
-            On a confirmed gig they&apos;re emailed the details straight away. They never see the act&apos;s fee: that stays with {actName}.
+            On a confirmed gig they&apos;re emailed the details straight away. They never see the act&apos;s fee: that stays with {actName}. When its pay is
+            split, they see and are paid only their own share.
           </p>
         </ActionForm>
       </details>

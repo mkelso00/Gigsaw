@@ -13,6 +13,8 @@ import { actContactLine } from "@/lib/act-calendar";
 import { onGig } from "@/lib/lineup";
 import { actIdsFor, ownActIds } from "@/lib/people";
 import { dealBreakdown, formatMoney } from "@/lib/money";
+import { invoiceWhereForLogin } from "@/lib/act-invoices";
+import { ownShareMinor, SHARE_SELECT } from "@/lib/pay-split";
 import { formatDate, localTime, zoneLabel } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -27,10 +29,12 @@ export default async function ArtistGigPage({ params }: { params: Promise<{ id: 
         venue: true,
         promoter: true,
         agent: true,
-        artist: { select: { name: true } },
+        artist: { select: { name: true, ...SHARE_SELECT.artist.select } },
         checkIns: { orderBy: { at: "asc" } },
         event: { select: { payPlan: true } },
         lineup: { select: { personId: true, change: true } },
+        // The pay split (src/lib/pay-split.ts): with one, a person sees only their own share.
+        payShares: SHARE_SELECT.payShares,
       },
     }),
     getSettings(user.agencyId),
@@ -54,13 +58,18 @@ export default async function ArtistGigPage({ params }: { params: Promise<{ id: 
     : null;
   // Acts only ever see their own pay (after commission), never what the venue or customer is charged.
   // A band's gig seen by one of its acts shows no fee: that's the band's fee, not theirs (as in the calendar feed).
+  // A split pay: a person sees only their own share (a stand-in too), never the act's fee or anyone else's share.
   const ownGig = !standingIn && (await ownActIds(user)).includes(b.artistId);
-  const yourFee = ownGig ? dealBreakdown(b).artistMinor : 0;
-  // The invoice made for this gig, for the act it's for (not a band member's solo login).
-  const invoice = await prisma.actInvoice.findFirst({
-    where: { liveBookingId: b.id, agencyId: user.agencyId, artistId: { in: await ownActIds(user) } },
-    select: { id: true, number: true, status: true },
-  });
+  const share = ownShareMinor(b, dealBreakdown(b).artistMinor, user.personId);
+  const yourFee = share ?? (ownGig ? dealBreakdown(b).artistMinor : 0);
+  // The invoice made for this gig that this login may see: made out to them (or to the act, for its own login).
+  const mine = await invoiceWhereForLogin(user);
+  const invoice = mine
+    ? await prisma.actInvoice.findFirst({
+        where: { AND: [mine, { liveBookingId: b.id, agencyId: user.agencyId }] },
+        select: { id: true, number: true, status: true },
+      })
+    : null;
   // Part of a wedding or event: show the plan and who else is on. Never any money.
   const event = b.eventId
     ? await prisma.event.findFirst({
@@ -198,7 +207,7 @@ export default async function ArtistGigPage({ params }: { params: Promise<{ id: 
             actContactLine(b.promoter, { name: settings.actContactName, phone: settings.actContactPhone }),
           ),
           ["Your agent", b.agent ? `${b.agent.name} · ${b.agent.email}` : ""],
-          [user.personId ? `${actName(b)} fee` : "Your fee", yourFee > 0 ? formatMoney(yourFee, b.currency) : ""],
+          [share !== null ? "Your share" : user.personId ? `${actName(b)} fee` : "Your fee", yourFee > 0 ? formatMoney(yourFee, b.currency) : ""],
           // The couple pays the act their fee themselves (src/lib/pay-plan.ts): say so, and how.
           [
             "How you're paid",

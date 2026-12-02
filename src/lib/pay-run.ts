@@ -4,7 +4,9 @@
 // A pay run is one week, Monday to Sunday in the business's time zone, by gig date (the invoice's date of
 // performance). It's that week's live self-billing invoices (to pay or paid, never void), grouped by who's paid:
 // the payee on each invoice (a band's lead, the one person in a solo act, or the act: src/lib/payee.ts). One
-// person who leads two acts is one payee and one bank transfer for the week.
+// person who leads two acts is one payee and one bank transfer for the week. When an act's pay is split between its
+// people (src/lib/pay-split.ts), each share is its own invoice made out to that person, so each is a payee here with
+// their own line in the bank file and their own Paid button.
 //
 // The steps: check the invoices (warnings for anything that may need a look), send them to the business for its
 // records (the email says which were sent; anything made, replaced or voided afterwards shows as "Changed since
@@ -103,7 +105,11 @@ export type RunInvoice = {
   bankAccountName: string;
   bankSortCode: string;
   bankAccountNumber: string;
-  payments: { direction: string; amountMinor: number }[];
+  payments: { direction: string; amountMinor: number; note?: string }[];
+  /** The share of a split it's for (hundredths of a percent), or null for the whole fee. */
+  shareBp?: number | null;
+  /** Every live invoice on its gig (one per share when the pay is split), to tell what's been paid towards each. */
+  siblings?: { id: string; number: string; seq: number; totalMinor: number }[];
 };
 
 export type RunPayee<T extends RunInvoice = RunInvoice> = {
@@ -146,7 +152,7 @@ export function groupByPayee<T extends RunInvoice>(invoices: T[], business: stri
   for (const inv of invoices) {
     if (inv.status !== "ISSUED" && inv.status !== "PAID") continue;
     const key = payeeKey(inv);
-    groups.set(key, [...(groups.get(key) ?? []), { ...inv, owedMinor: owedOnInvoice(inv, inv.payments) }]);
+    groups.set(key, [...(groups.get(key) ?? []), { ...inv, owedMinor: owedOnInvoice(inv, inv.payments, inv.siblings) }]);
   }
   const out = [...groups.entries()].map(([key, list]): RunPayee<T> => {
     list.sort((a, b) => a.gigDate.getTime() - b.gigDate.getTime() || a.seq - b.seq);

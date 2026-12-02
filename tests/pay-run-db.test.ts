@@ -66,7 +66,7 @@ describeDb("weekly pay run (database)", () => {
     });
     const r = await invoices.issueActInvoice(b.id, { byHand: true });
     expect(r).toHaveProperty("number");
-    return { booking: b, invoice: await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: b.id } }) };
+    return { booking: b, invoice: await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: b.id } }) };
   };
   const form = (fields: Record<string, string | string[]>) => {
     const f = new FormData();
@@ -285,7 +285,7 @@ describeDb("weekly pay run (database)", () => {
         },
       });
       await invoices.issueActInvoice(ob.id, { byHand: true });
-      const theirs = await prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: ob.id } });
+      const theirs = await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: ob.id } });
       const nextWeek = (await week(NEXT)).invoices[0];
       const r = await actions.payPayees(
         WEEK,

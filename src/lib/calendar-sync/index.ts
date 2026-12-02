@@ -157,7 +157,7 @@ async function viewOf(conn: Connection): Promise<ActFeedOptions> {
   const [own, settings] = await Promise.all([ownActIds(conn.user), getSettings(conn.agencyId)]);
   return {
     baseUrl: appUrl(),
-    viewer: { ownActIds: own, person: !!conn.user.personId },
+    viewer: { ownActIds: own, person: !!conn.user.personId, personId: conn.user.personId },
     planExtras: parseExtraFields(settings.planExtraFields),
     contact: { name: settings.actContactName, phone: settings.actContactPhone },
   };

@@ -193,7 +193,7 @@ describeDb("the self-billing agreement (database)", () => {
     const never = await actLogin({ ...DETAILS, bankSortCode: "11-22-33", detailsCompletedAt: new Date() });
     const [g1, g2, g3] = [await finishedGig(withAgreement.id), await finishedGig(lapsed.id), await finishedGig(never.id)];
     for (const g of [g1, g2, g3]) expect(await lib.issueActInvoice(g.id)).toHaveProperty("number");
-    const inv = (id: string) => prisma.actInvoice.findUniqueOrThrow({ where: { liveBookingId: id } });
+    const inv = (id: string) => prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: id } });
     expect((await inv(g1.id)).selfBillingAgreedAt).toEqual(agreedAt);
     expect((await inv(g2.id)).selfBillingAgreedAt).toBeNull();
     expect((await inv(g3.id)).selfBillingAgreedAt).toBeNull();
