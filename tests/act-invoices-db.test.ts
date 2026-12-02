@@ -90,7 +90,7 @@ describeDb("act invoices (database)", () => {
     const b = await makeGig(act.id);
     const results = await Promise.all([1, 2, 3, 4, 5].map(() => lib.issueActInvoice(b.id)));
     expect(results.filter((r) => "number" in r)).toHaveLength(1);
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     const all = await prisma.actInvoice.findMany({ where: { bookingId: b.id } });
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: "ISSUED", netMinor: 60_000, vatMinor: 0, totalMinor: 60_000, artistId: act.id, bookingRef: b.reference });
@@ -100,7 +100,7 @@ describeDb("act invoices (database)", () => {
     const act = await makeAct("Checkout Act");
     const b = await makeGig(act.id, -2);
     expect(await lib.issueActInvoice(b.id)).toEqual({ skipped: "The gig hasn't finished yet" });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     expect(await live(b.id)).toBeNull();
     await prisma.checkIn.create({ data: { bookingId: b.id, artistId: act.id, kind: "DEPARTED" } });
     expect(await lib.issueActInvoice(b.id)).toHaveProperty("number");
@@ -110,13 +110,13 @@ describeDb("act invoices (database)", () => {
     const act = await makeAct("No Details Act", { detailsCompletedAt: null });
     const b = await makeGig(act.id);
     expect(await lib.issueActInvoice(b.id)).toEqual({ skipped: "Waiting for the act's details" });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     expect(await live(b.id)).toBeNull();
     const waiting = (await lib.uninvoicedGigs(agencyId)).find((r) => r.booking.id === b.id);
     expect(waiting).toMatchObject({ reason: "Waiting for the act's details", canMake: false, owedMinor: 60_000 });
     // Details in: made on the next run.
     await prisma.artist.update({ where: { id: act.id }, data: { detailsCompletedAt: new Date() } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     expect(await live(b.id)).not.toBeNull();
   });
 
@@ -126,7 +126,7 @@ describeDb("act invoices (database)", () => {
     const demo = await makeGig(act.id, 2, { demo: true });
     const old = await makeGig(act.id, 40 * 24);
     const paid = await makeGig(act.id, 2, { payments: { create: { direction: "OUT", kind: "SETTLEMENT", amountMinor: 60_000, paidAt: new Date() } } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     for (const b of [cancelled, demo, old, paid]) expect(await live(b.id)).toBeNull();
     // Older gigs can be made by hand from Pay acts.
     expect((await lib.uninvoicedGigs(agencyId)).find((r) => r.booking.id === old.id)?.canMake).toBe(true);
@@ -166,7 +166,7 @@ describeDb("act invoices (database)", () => {
     await markActInvoicesPaid(empty, form({ one: inv.id }));
     await prisma.artist.update({ where: { id: act.id }, data: { name: "Renamed Act", bankAccountNumber: "99999999", address: "Elsewhere" } });
     await prisma.booking.update({ where: { id: b.id }, data: { artistFeeMinor: 70_000 } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     const after = await prisma.actInvoice.findMany({ where: { bookingId: b.id } });
     expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ status: "PAID", actName: "Snapshot Act", bankAccountNumber: "12345678", netMinor: 60_000 });
@@ -185,11 +185,11 @@ describeDb("act invoices (database)", () => {
     expect(await prisma.actInvoice.findUnique({ where: { id: first.id } })).toMatchObject({ status: "VOID", liveBookingId: null, note: "The fee changed" });
 
     await prisma.artist.update({ where: { id: act.id }, data: { bankAccountNumber: "11112222" } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     expect((await live(b.id))!).toMatchObject({ bankAccountNumber: "11112222" });
 
     await prisma.booking.update({ where: { id: b.id }, data: { status: "CANCELLED" } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, otherAgencyId] });
     expect(await live(b.id)).toBeNull();
     const all = await prisma.actInvoice.findMany({ where: { bookingId: b.id } });
     expect(all.map((i) => i.status)).toEqual(["VOID", "VOID", "VOID"]);

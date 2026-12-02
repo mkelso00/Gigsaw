@@ -342,14 +342,14 @@ describeDb("pay details on people (database)", () => {
       const { act, people } = await band(["Lead", "Other"]);
       await prisma.artist.update({ where: { id: act.id }, data: { leadPersonId: people[0].id } });
       const gig = await finishedGig(act.id);
-      await lib.runActInvoices();
+      await lib.runActInvoices(undefined, { agencyIds: [agencyId] });
       expect(await prisma.actInvoice.count({ where: { bookingId: gig.id } })).toBe(0);
       // Someone else in the band adding theirs makes no difference.
       await prisma.person.update({ where: { id: people[1].id }, data: bank("60000002") });
-      await lib.runActInvoices();
+      await lib.runActInvoices(undefined, { agencyIds: [agencyId] });
       expect(await prisma.actInvoice.count({ where: { bookingId: gig.id } })).toBe(0);
       await prisma.person.update({ where: { id: people[0].id }, data: bank("60000001") });
-      await lib.runActInvoices();
+      await lib.runActInvoices(undefined, { agencyIds: [agencyId] });
       expect(await prisma.actInvoice.findFirstOrThrow({ where: { liveBookingId: gig.id } })).toMatchObject({ payeePersonId: people[0].id });
     });
   });

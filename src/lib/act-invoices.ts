@@ -351,8 +351,10 @@ function candidateWhere(now: Date, days: number) {
  * The scheduler's job, every minute: make the invoices that are due, and bring unpaid ones into line
  * with any change since. Each booking is its own transaction, so one bad row never stops the rest.
  */
-export async function runActInvoices(now = new Date()) {
+export async function runActInvoices(now = new Date(), only?: { agencyIds: string[] }) {
   const result = { issued: 0, paid: 0, voided: 0, reissued: 0 };
+  // Every business, as the scheduler runs it; or one, so tests sharing a database don't touch each other's invoices.
+  const scope = only ? { agencyId: { in: only.agencyIds } } : {};
   // Only acts where someone's details are done (the act's own, or a person's in it): the rest are listed for staff
   // as waiting, not tried every minute. Whether they're the payee's is worked out by issueDecision.
   const done = { detailsCompletedAt: { not: null } };
@@ -366,6 +368,7 @@ export async function runActInvoices(now = new Date()) {
   const due = await withPayees(
     await prisma.booking.findMany({
       where: {
+        ...scope,
         OR: [
           { ...candidateWhere(now, AUTO_INVOICE_DAYS), agency: auto, artist: detailsIn },
           ...(signedOff.size
@@ -394,7 +397,7 @@ export async function runActInvoices(now = new Date()) {
     }
   }
   // Unpaid invoices are few (they're paid within days), so each is checked against its booking.
-  const open = await prisma.actInvoice.findMany({ where: { status: "ISSUED" }, include: { booking: { include: bookingInclude } } });
+  const open = await prisma.actInvoice.findMany({ where: { status: "ISSUED", ...scope }, include: { booking: { include: bookingInclude } } });
   const bookings = new Map((await withPayees(open.flatMap((i) => (i.booking ? [i.booking] : [])))).map((b) => [b.id, b]));
   for (const inv of open) {
     const b = inv.bookingId ? (bookings.get(inv.bookingId) ?? null) : null;

@@ -82,7 +82,7 @@ describeDb("signing off the week (database)", () => {
     const act = await makeAct("Recent Act");
     const b = await makeGig(act.id, new Date(Date.now() - 4 * HOUR));
     await prisma.checkIn.create({ data: { bookingId: b.id, artistId: act.id, kind: "DEPARTED" } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, autoAgencyId] });
     expect(await lib.issueActInvoice(b.id, { auto: true })).toEqual({ skipped: lib.NOT_SIGNED_OFF });
     expect(await live(b.id)).toBeNull();
     // Pay acts says why.
@@ -94,7 +94,7 @@ describeDb("signing off the week (database)", () => {
     const b = await makeGig(act.id, new Date(Date.now() - 4 * HOUR), {}, autoAgencyId);
     expect(await lib.issueActInvoice(b.id, { auto: true })).toHaveProperty("number");
     const later = await makeGig(act.id, new Date(Date.now() - 5 * HOUR), {}, autoAgencyId);
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, autoAgencyId] });
     expect(await live(later.id)).not.toBeNull();
   });
 
@@ -153,7 +153,7 @@ describeDb("signing off the week (database)", () => {
     expect((await gig(noShow)).state).toBe("LEFT_OUT");
     expect(v.invoices.map((i) => i.bookingId)).toEqual([played]);
     // The no-show stays out, even for the scheduler.
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, autoAgencyId] });
     expect(await live(noShow)).toBeNull();
   });
 
@@ -161,7 +161,7 @@ describeDb("signing off the week (database)", () => {
     const c = await prisma.booking.findUniqueOrThrow({ where: { id: waiting } });
     await prisma.artist.update({ where: { id: c.artistId! }, data: details });
     await prisma.booking.update({ where: { id: pending }, data: { status: "CONFIRMED" } });
-    await lib.runActInvoices();
+    await lib.runActInvoices(undefined, { agencyIds: [agencyId, autoAgencyId] });
     expect(await live(waiting)).not.toBeNull();
     expect(await live(pending)).not.toBeNull();
     expect((await week()).invoices).toHaveLength(3);
