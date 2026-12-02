@@ -18,6 +18,7 @@ import { staffCalendarLine } from "@/lib/calendar-connect";
 import { arrivalFor } from "@/lib/bookings";
 import { getSettings, prisma } from "@/lib/db";
 import { ACT_TYPE_LABELS } from "@/lib/act-profile";
+import { actPath, showcaseGaps } from "@/lib/act-showcase";
 import { formatMoney } from "@/lib/money";
 import { personName } from "@/lib/person-name";
 import { formatDate, formatMinutes, localDateKey, localTime } from "@/lib/time";
@@ -245,6 +246,29 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
         </div>
 
         <div className="min-w-0 space-y-6">
+          <section className="card card-pad" data-testid="act-public-page">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="section-title">Public page</h2>
+              <Link href={`/artists/${artist.id}/showcase`} className="link text-sm">
+                Edit
+              </Link>
+            </div>
+            <p className="mt-2 text-sm text-ink-600">
+              {artist.showcaseOn && settings.enquirySlug && artist.showcaseSlug ? (
+                <>
+                  On, with a &quot;See act&quot; link on your enquiry form.{" "}
+                  <a href={actPath(settings.enquirySlug, artist.showcaseSlug)} target="_blank" rel="noreferrer" className="link">
+                    View page
+                  </a>
+                </>
+              ) : (
+                "Off. Video, photos, a 'from' price and the set list for couples, also shown on proposals."
+              )}
+            </p>
+            {artist.showcaseOn && showcaseGaps(artist).length > 0 && (
+              <p className="mt-1 text-sm text-amber-700">Still to add: {showcaseGaps(artist).join(", ")}.</p>
+            )}
+          </section>
           {(() => {
             const link = (href: string, text: string) => (
               <a href={href} target="_blank" rel="noreferrer" className="link break-all">

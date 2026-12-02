@@ -13,6 +13,8 @@ import { messageFor } from "@/lib/message-templates";
 import { localDateKey } from "@/lib/time";
 import { BrandMark } from "@/components/brand-mark";
 import { publicLogoUrl } from "@/lib/public-logo";
+import { actPath, actsPath } from "@/lib/act-showcase";
+import { publicSlugs } from "@/lib/act-showcase-server";
 
 // The enquiry form a business puts on its own website, as a link or in a frame (?embed=1). No login.
 // Framing is allowed for this page only (next.config.ts). It never shows prices or anything private.
@@ -111,12 +113,17 @@ export default async function EnquirePage({
   }
 
   const h = await headers();
-  const [secret, acts] = await Promise.all([
+  const [secret, acts, slugs] = await Promise.all([
     enquirySecret(),
     on.acts
       ? prisma.artist.findMany({ where: { agencyId: settings.agencyId, demo: false, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 300 })
       : [],
+    publicSlugs(settings.agencyId),
   ]);
+  // Acts with a public page get a "See act" link; coming from one (?act=<its address>) ticks it to start with.
+  const pages = Object.fromEntries([...slugs].map(([id, s]) => [id, actPath(slug, s)]));
+  const fromId = sp.act ? [...slugs].find(([, s]) => s === sp.act)?.[0] : undefined;
+  const fromAct = fromId ? acts.find((a) => a.id === fromId) : undefined;
   const today = localDateKey(new Date(), settings.defaultTimezone);
   const hasEvent = on.eventType || on.date || on.venue || on.guests || on.budget;
 
@@ -125,6 +132,18 @@ export default async function EnquirePage({
       <div className="mb-6">
         <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.02em] sm:text-3xl">Send us an enquiry</h1>
         <p className="mt-2 whitespace-pre-line text-ink-600">{config.intro || DEFAULT_INTRO}</p>
+        {fromAct && (
+          <p className="mt-3 text-sm text-ink-700" data-testid="enquiry-from-act">
+            You&apos;re asking about <strong>{fromAct.name}</strong>. We&apos;ve ticked them below.
+          </p>
+        )}
+        {slugs.size > 0 && !embed && !(on.acts && acts.length > 0) && (
+          <p className="mt-3 text-sm">
+            <a href={actsPath(slug)} className="link">
+              Browse our acts
+            </a>
+          </p>
+        )}
       </div>
       <ActionForm action={submitEnquiry.bind(null, slug)} className="space-y-4">
         <input type="hidden" name="t" value={formStamp(Date.now(), secret)} />
@@ -206,7 +225,14 @@ export default async function EnquirePage({
               <h2 className="section-title">Acts you like</h2>
               <p className="mt-0.5 text-sm text-ink-500">Tick any that catch your eye. Not sure yet? Leave it to us.</p>
             </div>
-            <ActPicker acts={acts} />
+            <ActPicker acts={acts} initial={fromAct ? [fromAct.id] : []} pages={pages} />
+            {slugs.size > 0 && (
+              <p className="text-sm">
+                <a href={actsPath(slug)} target="_blank" rel="noopener" className="link">
+                  Browse our acts, with videos and prices
+                </a>
+              </p>
+            )}
           </section>
         )}
 

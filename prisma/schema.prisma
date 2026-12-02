@@ -330,6 +330,18 @@ model Artist {
   bookBeforeSignupById  String?
   bookBeforeSignupBy    User?     @relation("ArtistBookBeforeSignup", fields: [bookBeforeSignupById], references: [id], onDelete: SetNull)
 
+  // The act's public page for customers, /acts/<enquiry form address>/<showcaseSlug> (src/lib/act-showcase.ts), also
+  // shown on proposals. Off until staff switch it on; only staff edit it (the act's own join form never touches it).
+  // The video, main photo and set list are the profile's own videoUrl, photoUrl and setList.
+  showcaseOn            Boolean   @default(false)
+  showcaseSlug          String?
+  headline              String    @default("") // one line under the name, e.g. "Five-piece party band for weddings"
+  bio                   String    @default("")
+  // What a customer pays, "From £1,200". Not usualFeeMinor: that's what the act charges the agency.
+  priceFromMinor        Int?
+  galleryUrls           String[]  @default([]) // more photos, https links
+  moreVideoUrls         String[]  @default([]) // more YouTube or Vimeo links after videoUrl
+
   login    User?                  @relation("ArtistLogin")
   slots    VenueSlot[]
   bookings Booking[]
@@ -343,6 +355,7 @@ model Artist {
   quoted   QuoteLine[]
   invoices ActInvoice[]
 
+  @@unique([agencyId, showcaseSlug])
   @@index([agencyId, importRef])
   @@index([agencyId])
 }
