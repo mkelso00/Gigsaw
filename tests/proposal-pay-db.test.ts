@@ -168,6 +168,21 @@ describeDb("how the couple pay a wedding proposal (database)", () => {
     expect((await prisma.quote.findUniqueOrThrow({ where: { id: q.id } })).status).toBe("SENT");
   });
 
+  it("tells the couple the business's bank details, with a reference, when they accept", async () => {
+    const { q, contact } = await makeProposal();
+    await prisma.settings.update({ where: { agencyId }, data: { bankAccountName: "Suave Agency Ltd", bankSortCode: "123456", bankAccountNumber: "12345678" } });
+    try {
+      state.sent = [];
+      await sign(q.token!, q.id, "CASH");
+      const [held] = to(contact.email!);
+      const bank = held.email.rows!.find(([k]) => /bank transfer/i.test(k));
+      expect(bank?.[1]).toBe("Account name: Suave Agency Ltd\nSort code: 12-34-56\nAccount number: 12345678\nReference: Smith 14 Aug");
+      expect(held.email.outro).not.toContain("We'll send you the details");
+    } finally {
+      await prisma.settings.update({ where: { agencyId }, data: { bankAccountName: "", bankSortCode: "", bankAccountNumber: "" } });
+    }
+  });
+
   it("cash balance: £480 deposit books the wedding, then £1,100 in cash to the business with no VAT", async () => {
     const { q, contact, act } = await makeProposal();
     state.sent = [];

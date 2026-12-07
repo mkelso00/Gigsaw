@@ -97,6 +97,9 @@ export function ProposalEditor({
     const draft = { bookingFeeMinor: money(fee), lines: lines.map((l) => draftMoney(l, currency)) };
     return BALANCE_OPTIONS.map((o) => balancePlan(draft, o));
   }, [lines, fee, currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The ways to pay the balance this proposal offers, in order, and each one's money.
+  const offered = BALANCE_OPTIONS.filter((o) => offer.includes(o));
+  const planOf = (o: BalanceOption) => plans[BALANCE_OPTIONS.indexOf(o)];
   const feesMissing = lines.some((l) => !l.cost.trim());
   const termsBox = useRef<HTMLTextAreaElement>(null);
   /**
@@ -492,13 +495,38 @@ export function ProposalEditor({
               <span className="h-1.5 w-1.5 rounded-full bg-volt-400 shadow-[0_0_6px_var(--color-volt-400)]" aria-hidden />
               Customer pays
             </div>
-            <div className="mt-3 text-[28px] leading-none font-semibold tracking-[-0.03em] text-volt-300 tabular-nums" data-testid="proposal-total">
-              {m(totals.totalMinor)}
-            </div>
+            {/* A wedding the couple choose on: what they pay in all depends on how they pay the balance (a cash balance has no
+                VAT), so each way offered is shown. Everything else: the one total. */}
+            {wedding && offered.length > 0 ? (
+              <div className="mt-3 space-y-2" data-testid="proposal-total">
+                {offered.map((o) => (
+                  <div key={o}>
+                    <div className="text-[28px] leading-none font-semibold tracking-[-0.03em] text-volt-300 tabular-nums">{m(planOf(o).totalMinor)}</div>
+                    {offered.length > 1 && (
+                      <div className="mt-1 text-xs text-white/70">{o === "CASH" ? "with the balance in cash" : "with the balance by transfer"}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3 text-[28px] leading-none font-semibold tracking-[-0.03em] text-volt-300 tabular-nums" data-testid="proposal-total">
+                {m(totals.totalMinor)}
+              </div>
+            )}
             <dl className="mt-4 space-y-1.5 text-sm text-white/80 tabular-nums">
               <Row k="Acts" v={m(totals.saleMinor)} />
               {totals.bookingFeeMinor > 0 && <Row k="Booking fee" v={m(totals.bookingFeeMinor)} />}
-              {totals.vatMinor > 0 && <Row k="VAT" v={m(totals.vatMinor)} />}
+              {wedding && offered.length > 0
+                ? offered.map((o) =>
+                    planOf(o).vatMinor > 0 ? (
+                      <Row
+                        key={o}
+                        k={offered.length > 1 ? (o === "CASH" ? "VAT, balance in cash" : "VAT, balance by transfer") : "VAT"}
+                        v={m(planOf(o).vatMinor)}
+                      />
+                    ) : null,
+                  )
+                : totals.vatMinor > 0 && <Row k="VAT" v={m(totals.vatMinor)} />}
               {!wedding && depositMinor > 0 && <Row k="Deposit" v={m(depositMinor)} />}
               {wedding && <Row k="Deposit, with VAT" v={m(plans[0].depositMinor)} />}
               {wedding &&

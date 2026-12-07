@@ -68,6 +68,12 @@ test("a couple choose to pay the balance in cash, see what that costs, and sign"
     },
   });
 
+  // Staff see what the couple pay each way: a cash balance has no VAT on it, so it's less.
+  await page.goto(`/quotes/${q.id}`);
+  const pays = page.getByTestId("customer-pays-options");
+  await expect(pays).toContainText("£1,580.00");
+  await expect(pays).toContainText("£1,800.00");
+
   const customer = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {
     const c = await customer.newPage();

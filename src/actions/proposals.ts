@@ -177,6 +177,20 @@ export async function withdrawProposal(proposalId: string) {
 }
 
 /** Change a proposal that's been sent, or make a new one after a decline: a new version, opened in the editor. */
+/**
+ * "Dealt with" on a newly accepted proposal: it stops being flagged as new (menu, dashboard, Accepted tab).
+ * `undo` puts the flag back, for one marked by mistake.
+ */
+export async function markProposalDealtWith(proposalId: string, undo = false) {
+  const user = await requireStaff();
+  const done = await prisma.quote.updateMany({
+    where: { id: proposalId, agencyId: user.agencyId, status: "ACCEPTED", dealtWithAt: undo ? { not: null } : null },
+    data: undo ? { dealtWithAt: null, dealtWithById: null } : { dealtWithAt: new Date(), dealtWithById: user.id },
+  });
+  if (done.count) await logActivity(user, "QUOTE", proposalId, undo ? "marked the accepted proposal as new again" : "dealt with the accepted proposal");
+  revalidatePath("/", "layout");
+}
+
 export async function newVersion(proposalId: string, _: FormState): Promise<FormState> {
   const user = await requireStaff();
   let nextId = "";

@@ -27,7 +27,7 @@ import { messageFor } from "./message-templates";
 import { recipientsForGigs } from "./people";
 import { teamRecipients } from "./team-alerts";
 import { claimedReminders, claimReminder } from "./reminders";
-import { cashAddressLine } from "./proposal-pay";
+import { bankTransferText, cashAddressLine, payReference } from "./proposal-pay";
 import { formatDate, localDateKey, localTime } from "./time";
 
 export { JOURNEY_LIVE, missedAtLaunch } from "./event-plan";
@@ -235,13 +235,17 @@ function paymentSummary(e: FullEvent): [string, string][] {
     ["Paid so far", m(t.received)],
     ["Left to pay", m(t.outstanding)],
   ];
+  // The business's bank details with a reference to quote, once given (Settings, Contracts and invoices).
+  const bank = bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date));
   if (isDirectPlan(e.payPlan)) {
     const usLeft = directTotals(live(e)).usLeft;
     rows.push([`Deposit to ${brandOf(e)}`, usLeft > 0 ? `${m(usLeft)}, due ${due > todayOf(e) ? `by ${dueText}` : "now"}` : "Paid, thank you"]);
+    if (usLeft > 0 && bank) rows.push(["Pay the deposit by bank transfer", bank]);
     rows.push(["The acts", e.payPlan === "DEPOSIT_CASH" ? "Paid in cash on the day" : "Paid by bank transfer, straight to them"]);
   } else if (t.outstanding > 0) {
     rows.push(["Balance due", dueText]);
     if (cashBalance(e)) rows.push(["How to pay the balance", cashHow(e.agency.settings?.cashAddress)]);
+    else if (bank) rows.push(["Pay by bank transfer", bank]);
   }
   return rows;
 }
@@ -329,6 +333,10 @@ async function sendBalanceReminder(e: FullEvent) {
   rows.push(["Due", later ? dayText(due) : "Now"]);
   const cash = cashBalance(e);
   if (cash) rows.push(["How to pay", cashHow(e.agency.settings?.cashAddress)]);
+  else {
+    const bank = bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date));
+    if (bank) rows.push(["Pay by bank transfer", bank]);
+  }
   const acts = cash
     ? " As agreed, it's paid to us in cash with no VAT added, and we pass it to your musicians in full."
     : !direct

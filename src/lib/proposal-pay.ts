@@ -208,3 +208,48 @@ export function proposalWelcomeText(text: string, o: { business: string; eventTy
     o.eventType === "WEDDING" ? "your wedding" : o.eventType === "CORPORATE" ? "your event" : o.eventType === "PRIVATE_PARTY" ? "your party" : "your event";
   return (text.trim() || DEFAULT_PROPOSAL_WELCOME).replaceAll("{business}", o.business).replaceAll("{occasion}", occasion);
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Paying the business by bank transfer
+// ---------------------------------------------------------------------------------------------------------
+
+type BusinessBank = { bankAccountName?: string | null; bankSortCode?: string | null; bankAccountNumber?: string | null };
+
+const sortCodeOf = (s: string) => {
+  const d = s.replace(/\D/g, "");
+  return d.length === 6 ? `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}` : s.trim();
+};
+
+/** Whether the business has given its bank details (Settings, Contracts and invoices): name, sort code and account number. */
+export function hasBankDetails(s: BusinessBank | null | undefined): boolean {
+  return !!(s?.bankAccountName?.trim() && s.bankSortCode?.trim() && s.bankAccountNumber?.trim());
+}
+
+/**
+ * What a customer quotes when they pay by transfer, so the payment can be matched: their surname and the date, e.g.
+ * "Smith 14 Aug". At most 18 characters, as UK banking apps allow.
+ */
+export function payReference(customerName: string | null | undefined, dateKey: string | null | undefined): string {
+  const surname =
+    (customerName ?? "")
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !/^(&|and|\+)$/i.test(w))
+      .pop() ?? "";
+  const day =
+    dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+      ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${dateKey}T12:00:00Z`))
+      : "";
+  return [surname.replace(/[^\p{L}\p{N}'-]/gu, ""), day].filter(Boolean).join(" ").slice(0, 18);
+}
+
+/** The business's bank details as lines for an email or page, with the reference to quote. Null until they're all given. */
+export function bankTransferText(s: BusinessBank | null | undefined, reference?: string): string | null {
+  if (!hasBankDetails(s)) return null;
+  return [
+    `Account name: ${s!.bankAccountName!.trim()}`,
+    `Sort code: ${sortCodeOf(s!.bankSortCode!)}`,
+    `Account number: ${s!.bankAccountNumber!.replace(/\s+/g, "")}`,
+    ...(reference ? [`Reference: ${reference}`] : []),
+  ].join("\n");
+}

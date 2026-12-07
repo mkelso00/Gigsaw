@@ -152,6 +152,11 @@ model Settings {
   proposalWelcome          String  @default("")
   // Where couples deliver a wedding balance paid in cash: on the proposal, the couple's page and the balance emails.
   cashAddress              String  @default("")
+  // The business's own bank account, for customers paying a deposit or balance by bank transfer: shown with a
+  // reference on proposals, the emails asking for payment, the couple's page, pay links and invoices.
+  bankAccountName          String  @default("")
+  bankSortCode             String  @default("")
+  bankAccountNumber        String  @default("")
   // Reminders to artists: a weekly list of next week's gigs, and a nudge on the day.
   weeklyReminders          Boolean @default(true)
   weeklyReminderDay        Int     @default(7) // 1 = Monday ... 7 = Sunday
@@ -1269,6 +1274,9 @@ model Quote {
   sentAt          DateTime?
   viewedAt        DateTime?
   answeredAt      DateTime? // accepted or declined
+  // When someone in the team dealt with an accepted proposal: until then it's flagged as new (menu, dashboard, tab).
+  dealtWithAt     DateTime?
+  dealtWithById   String?
   withdrawnAt     DateTime?
   // The customer's answer: their typed name (accepting), a message or reason, and where it came from.
   answerName      String    @default("")

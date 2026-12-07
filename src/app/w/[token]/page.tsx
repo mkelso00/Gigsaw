@@ -4,7 +4,7 @@ import { submitPlanner } from "@/actions/events";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { prisma } from "@/lib/db";
 import { balanceDueDate, parseExtraFields, planFieldsFor } from "@/lib/event-plan";
-import { cashAddressLine } from "@/lib/proposal-pay";
+import { bankTransferText, cashAddressLine, payReference } from "@/lib/proposal-pay";
 import { cardPaymentsReady } from "@/lib/card-payments";
 import { eventTotals } from "@/lib/events";
 import { formatMoney } from "@/lib/money";
@@ -28,6 +28,7 @@ export default async function PlannerPage({ params }: { params: Promise<{ token:
     include: {
       agency: { include: { settings: true } },
       venue: { select: { name: true, city: true } },
+      customer: { select: { name: true } },
       bookings: {
         where: { archivedAt: null, status: { notIn: ["CANCELLED", "ENQUIRY"] } },
         include: { artist: { select: { name: true } }, payments: { select: { direction: true, kind: true, amountMinor: true, note: true } } },
@@ -61,6 +62,10 @@ export default async function PlannerPage({ params }: { params: Promise<{ token:
       ? (depositLeft > 0 && link("DEPOSIT")) || null
       : (depositLeft > 0 && link("DEPOSIT")) || link("BALANCE") || link("DEPOSIT") || null;
   const cashAddress = cashAddressLine(e.agency.settings?.cashAddress);
+  // The business's bank details for a transfer, with a reference to quote (Settings, Contracts and invoices).
+  const bank = bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date));
+  // What's owed to the business by transfer: everything still to pay, less a cash balance.
+  const byTransfer = cash ? depositLeft : (money?.outstanding ?? 0);
   const balanceBy = formatDate(new Date(`${balanceDueDate(e.date)}T12:00:00Z`), "UTC");
 
   // Paying the acts direct (Event.payPlan): the deposit to us, each act's fee straight to them. Bank details
@@ -135,6 +140,12 @@ export default async function PlannerPage({ params }: { params: Promise<{ token:
                 Your balance of {m(money.outstanding - depositLeft)} is paid to us in cash, with no VAT, by {balanceBy}.
                 {cashAddress ? ` Please bring it to ${cashAddress}.` : " We'll send you the address to bring it to."}
               </p>
+            )}
+            {bank && byTransfer > 0 && (
+              <div className="mt-3 rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-800" data-testid="bank-details">
+                <div className="font-semibold">Pay by bank transfer</div>
+                <p className="mt-1 whitespace-pre-line tabular-nums">{bank}</p>
+              </div>
             )}
             {money.outstanding === 0 && <p className="mt-3 text-sm font-medium text-emerald-700">All paid. Thank you!</p>}
             {payLink && money.outstanding > 0 && (

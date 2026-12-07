@@ -11,7 +11,7 @@ import { Empty, PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { getSettings, prisma } from "@/lib/db";
 import { channelLabel, ENQUIRY_EVENT_TYPES, enquiryRows, enquiryTypeLabel } from "@/lib/enquiries";
-import { effectiveStatus, OPEN_STATUSES, PROPOSAL_STATUSES, proposalRef, type ProposalStatus } from "@/lib/proposals";
+import { effectiveStatus, NEW_ACCEPTED, OPEN_STATUSES, PROPOSAL_STATUSES, proposalRef, type ProposalStatus } from "@/lib/proposals";
 import { formatDateTime, localDateKey } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Inbound leads" };
@@ -81,6 +81,8 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
           ).map(async ([key, w]) => [key, await prisma.quote.count({ where: { ...latest, ...w } })] as const),
         )
       : [];
+  // Accepted and not dealt with yet: shown first, and called out on the Accepted tab.
+  const newAccepted = view === "quotes" ? await prisma.quote.count({ where: { agencyId: user.agencyId, ...NEW_ACCEPTED } }) : 0;
   const [enquiries, counts, proposals, openProposals] = await Promise.all([
     view === "quotes"
       ? Promise.resolve([])
@@ -133,8 +135,12 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const link = (v: View) =>
     `/enquiries?${new URLSearchParams({ ...(v !== "new" ? { view: v } : {}), ...(sp.type && v !== "quotes" ? { type: sp.type } : {}), ...(sp.q ? { q: sp.q } : {}) })}`;
   // Waiting for the customer, then drafts, then the rest.
-  const order = (s: ProposalStatus) => (OPEN_STATUSES.includes(s) ? 0 : s === "DRAFT" ? 1 : 2);
-  const sortedProposals = [...proposals].sort((a, b) => order(effectiveStatus(a, today)) - order(effectiveStatus(b, today)));
+  // Newly accepted (not dealt with yet) first, then waiting for the customer, then drafts, then the rest.
+  const order = (q: (typeof proposals)[number]) => {
+    const s = effectiveStatus(q, today);
+    return s === "ACCEPTED" && !q.dealtWithAt ? -1 : OPEN_STATUSES.includes(s) ? 0 : s === "DRAFT" ? 1 : 2;
+  };
+  const sortedProposals = [...proposals].sort((a, b) => order(a) - order(b));
 
   return (
     <div>
@@ -210,6 +216,12 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
                   }`}
                 >
                   {label} <span className={on ? "text-white/70" : "text-ink-500"}>{n}</span>
+                  {key === "ACCEPTED" && newAccepted > 0 && (
+                    <>
+                      {" "}
+                      <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[11px] font-semibold text-ink-950">{newAccepted} new</span>
+                    </>
+                  )}
                 </Link>
               );
             })}

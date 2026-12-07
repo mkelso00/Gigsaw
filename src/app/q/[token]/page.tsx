@@ -20,6 +20,8 @@ import {
   holdsUntilDeposit,
   payChoices,
   payNoteText,
+  bankTransferText,
+  payReference,
   proposalWelcomeText,
   payPromise,
   proposalDeposit,
@@ -128,6 +130,9 @@ export default async function CustomerProposalPage({ params }: { params: Promise
   const plans = (chosen ? [chosen] : choices).map((o) => balancePlan(q, o));
   const balanceDue = balanceDueFor(q.lines);
   const cashAddress = (settings?.cashAddress ?? "").trim().replace(/\s*\n\s*/g, ", ");
+  // Where to send the deposit by bank transfer, with a reference to quote, once the business has given its bank details.
+  const firstDay = q.lines.map((l) => l.date).sort()[0];
+  const bank = bankTransferText(settings, payReference(q.answerName || q.contact?.name, firstDay));
   const note = choices.length ? payNoteText(q.payNote || settings?.payNote || "", { business: brand, cashAddress }) : "";
   const answering = !problem && choices.length > 0;
 
@@ -185,7 +190,7 @@ export default async function CustomerProposalPage({ params }: { params: Promise
           <p className="mt-1 text-sm">
             Signed and approved by {q.answerName} on {formatDateTime(q.answeredAt!, q.timezone)}.{" "}
             {held
-              ? `Your date is held for you. The next step is your deposit of ${m(deposit)}${depositBy}: once it's in, you're booked and we'll email you to confirm.${payLink ? "" : " We'll send you the details to pay it."}`
+              ? `Your date is held for you. The next step is your deposit of ${m(deposit)}${depositBy}: once it's in, you're booked and we'll email you to confirm.${payLink || bank ? "" : " We'll send you the details to pay it."}`
               : "We've emailed you a confirmation."}
           </p>
           {q.answerSignature && (
@@ -201,6 +206,12 @@ export default async function CustomerProposalPage({ params }: { params: Promise
             <a href={payUrl(payLink.token)} className="btn btn-primary mt-4 h-12 w-full text-base">
               Pay your deposit of {m(deposit)}
             </a>
+          )}
+          {held && bank && (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm" data-testid="bank-details">
+              <div className="font-semibold">{payLink ? "Or pay by bank transfer" : "Pay your deposit by bank transfer"}</div>
+              <p className="mt-1 whitespace-pre-line tabular-nums">{bank}</p>
+            </div>
           )}
         </div>
       )}

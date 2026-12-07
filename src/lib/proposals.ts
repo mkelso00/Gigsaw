@@ -37,6 +37,9 @@ const PROPOSAL_STATUS_STYLES: Record<ProposalStatus | "UPDATED", string> = {
   UPDATED: "bg-ink-100 text-ink-500 [--dot:var(--color-ink-300)]",
 };
 
+/** Accepted by the customer and not yet dealt with by the team: flagged in the menu, on the dashboard and in the tab. */
+export const NEW_ACCEPTED = { status: "ACCEPTED", dealtWithAt: null, supersededById: null } as const;
+
 /** Waiting for the customer: sent (or opened) and still open. */
 export const OPEN_STATUSES: ProposalStatus[] = ["SENT", "VIEWED"];
 

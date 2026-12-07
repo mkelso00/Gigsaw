@@ -8,6 +8,7 @@ import { messageFor } from "./message-templates";
 import { sendEmail } from "./messaging";
 import { formatMoney, paymentTotals } from "./money";
 import { DIRECT_NOTE, isDirectPlan } from "./pay-plan";
+import { bankTransferText, payReference } from "./proposal-pay";
 import { balanceDueDate, GATE_KIND, isSecured as hasSecuredGig, JOURNEY_LIVE } from "./event-plan";
 import { claimReminder } from "./reminders";
 import { formatDate, localDateKey, localTime } from "./time";
@@ -306,6 +307,10 @@ async function tellCoupleBooked(eventId: string, opts: { signed: boolean }) {
                 "Balance",
                 `${m(t.outstanding)}, ${balanceDue > today ? `due by ${dayOf(balanceDue)}` : "due now"}${cash ? `\n${cashHow(e.agency.settings?.cashAddress)}` : ""}`,
               ],
+              // A balance paid by transfer: where to send it, once the business's bank details are given.
+              ...(!cash && bankTransferText(e.agency.settings)
+                ? ([["Pay the balance by bank transfer", bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date))!]] as [string, string][])
+                : []),
             ] as [string, string][])
           : []),
       ],

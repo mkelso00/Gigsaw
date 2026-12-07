@@ -15,6 +15,7 @@ import { isLocked } from "@/lib/billing-lock";
 import { OPEN_WHEN_LOCKED, billingState } from "@/lib/subscription";
 import { localDateKey } from "@/lib/time";
 import { oneOffsNeedingAct, unfilledSlots } from "@/lib/unfilled";
+import { NEW_ACCEPTED } from "@/lib/proposals";
 
 export default async function AgencyLayout({ children }: { children: React.ReactNode }) {
   // Open while locked, so Plan and Profile have their frame: each other page's own requireStaff sends it to Plan.
@@ -23,11 +24,13 @@ export default async function AgencyLayout({ children }: { children: React.React
   const settings = await getSettings(user.agencyId);
   const today = localDateKey(new Date(), settings.defaultTimezone);
   // New booking's acts, venues, contacts and away days load when it's opened (loadQuickBookingLists), not here on every page.
-  const [unfilled, noAct, newActs, newEnquiries] = await Promise.all([
+  const [unfilled, noAct, newActs, newEnquiries, newAccepted] = await Promise.all([
     unfilledSlots(user.agencyId, settings.defaultTimezone, 7),
     oneOffsNeedingAct(user.agencyId, 7),
     prisma.actApplication.count({ where: { agencyId: user.agencyId, status: "NEW" } }),
     prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "NEW" } }),
+    // Proposals the customer accepted that nobody has dealt with yet.
+    prisma.quote.count({ where: { agencyId: user.agencyId, ...NEW_ACCEPTED } }),
   ]);
   const unfilledThisWeek = unfilled.length + noAct;
   // A self-service business whose trial has ended (or subscription stopped) can only reach Plan and Profile.
@@ -38,7 +41,7 @@ export default async function AgencyLayout({ children }: { children: React.React
   const navProps = {
     isAdmin: user.role === "ADMIN",
     isOwner: user.isOwner,
-    badges: { "/calendar": unfilledThisWeek, "/artists": newActs, "/enquiries": newEnquiries },
+    badges: { "/calendar": unfilledThisWeek, "/artists": newActs, "/enquiries": newEnquiries + newAccepted },
     business: { name: settings.agencyName || user.agency?.name || "Your business", email: settings.agencyEmail },
   };
   const initials = user.name

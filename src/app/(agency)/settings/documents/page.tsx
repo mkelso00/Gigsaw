@@ -138,6 +138,23 @@ export default async function DocumentSettings() {
             </Field>
           </SettingsCard>
         </SettingsSection>
+        <SettingsSection
+          id="bank-details"
+          title="Your bank details for customers"
+          description="For customers paying a deposit or balance by bank transfer. Shown, with a reference to quote (their surname and the date), on proposals, the emails asking for payment, the couple's page, pay links and invoices."
+        >
+          <SettingsCard pad className="grid gap-4 sm:grid-cols-3">
+            <Field label="Account name">
+              <input name="bankAccountName" maxLength={80} defaultValue={settings.bankAccountName} placeholder="Suave Agency Ltd" className="input" />
+            </Field>
+            <Field label="Sort code">
+              <input name="bankSortCode" inputMode="numeric" defaultValue={settings.bankSortCode} placeholder="12-34-56" className="input" />
+            </Field>
+            <Field label="Account number">
+              <input name="bankAccountNumber" inputMode="numeric" defaultValue={settings.bankAccountNumber} placeholder="12345678" className="input" />
+            </Field>
+          </SettingsCard>
+        </SettingsSection>
         <SettingsSection title="Invoices and statements" description="Printed at the bottom of every invoice and venue statement.">
           <SettingsCard pad>
             <Field label="Invoice terms" hint="e.g. payment terms and your bank details">

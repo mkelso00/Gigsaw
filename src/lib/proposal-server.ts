@@ -43,6 +43,8 @@ import {
   pickOption,
   PLAN_FOR,
   proposalDeposit,
+  bankTransferText,
+  payReference,
 } from "./proposal-pay";
 import { buildSchedule } from "./schedule";
 import { recordHeld, secureEvent } from "./secure-event";
@@ -823,6 +825,8 @@ async function tellCustomerHeld(q: FullProposal) {
   const link = await depositLinkFor(q.id);
   const agent = await agentOf(q);
   const by = q.depositDue ? ` by ${formatDay(q.depositDue)}` : "";
+  // The business's bank details, with a reference to quote, when they've been given (Settings, Contracts and invoices).
+  const bank = bankTransferText(q.agency.settings, payReference(q.answerName || q.contact?.name, firstDate));
   await sendEmail({
     kind: "QUOTE",
     agencyId: q.agencyId,
@@ -847,11 +851,13 @@ async function tellCustomerHeld(q: FullProposal) {
               ["Total", m(t.totalMinor)],
               ["Deposit to pay", `${deposit}${q.depositDue ? `, due by ${formatDay(q.depositDue)}` : ""}`],
             ] as [string, string][])),
+        ...(bank ? ([[link ? "Or pay by bank transfer" : "Pay by bank transfer", bank]] as [string, string][]) : []),
       ],
       cta: link ? { label: `Pay your deposit of ${deposit}`, url: payUrl(link.token) } : undefined,
-      outro: link
-        ? `Any questions, just reply to this email to reach ${agent?.name ?? brand}.`
-        : `We'll send you the details to pay your deposit. Any questions, just reply to this email to reach ${agent?.name ?? brand}.`,
+      outro:
+        link || bank
+          ? `Any questions, just reply to this email to reach ${agent?.name ?? brand}.`
+          : `We'll send you the details to pay your deposit. Any questions, just reply to this email to reach ${agent?.name ?? brand}.`,
     },
   });
 }
@@ -953,6 +959,7 @@ async function tellCustomerBooked(q: FullProposal) {
   });
   if (!w.on) return;
   const link = q.depositMinor > 0 ? await depositLinkFor(q.id) : null;
+  const bank = q.depositMinor > 0 ? bankTransferText(q.agency.settings, payReference(q.answerName || q.contact?.name, firstDate)) : null;
   const agent = q.agentId ? await prisma.user.findUnique({ where: { id: q.agentId }, select: { email: true, name: true } }) : null;
   await sendEmail({
     kind: "QUOTE",
@@ -971,6 +978,7 @@ async function tellCustomerBooked(q: FullProposal) {
         ),
         ["Total", m(t.totalMinor)],
         ...(q.depositMinor ? ([["Deposit", `${m(q.depositMinor)}${q.depositDue ? `, due by ${formatDay(q.depositDue)}` : ""}`]] as [string, string][]) : []),
+        ...(bank ? ([[link ? "Or pay by bank transfer" : "Pay by bank transfer", bank]] as [string, string][]) : []),
       ],
       cta: link ? { label: `Pay your deposit of ${m(q.depositMinor)}`, url: payUrl(link.token) } : undefined,
       outro: `We'll be in touch about the next steps. Any questions, just reply to this email to reach ${agent?.name ?? brand}.`,

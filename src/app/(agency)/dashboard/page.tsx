@@ -15,6 +15,7 @@ import { dealBreakdown, formatMoney, paymentTotals } from "@/lib/money";
 import { venueColour } from "@/lib/rota";
 import { addDaysToKey, formatDate, localDateKey, zonedToUtc } from "@/lib/time";
 import { oneOffsNeedingAct, unfilledSlots } from "@/lib/unfilled";
+import { NEW_ACCEPTED } from "@/lib/proposals";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -276,6 +277,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       ),
       href: "/enquiries",
       action: "Reply",
+    });
+  const newAccepted = await prisma.quote.count({ where: { agencyId: user.agencyId, ...NEW_ACCEPTED } });
+  if (newAccepted > 0)
+    needs.push({
+      key: "proposals-accepted",
+      tone: "urgent",
+      count: newAccepted,
+      text: `proposal${newAccepted === 1 ? "" : "s"} just accepted: check ${newAccepted === 1 ? "it" : "them"} over and mark ${newAccepted === 1 ? "it" : "them"} dealt with`,
+      href: "/enquiries?view=quotes&status=ACCEPTED",
+      action: "Deal with",
     });
   if (proposalsOut > 0)
     needs.push({

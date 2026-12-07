@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { receivedOnInvoice } from "@/lib/pay-links";
 import { formatDate } from "@/lib/time";
 import { actName } from "@/lib/constants";
+import { bankTransferText } from "@/lib/proposal-pay";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -26,6 +27,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     <Invoice
       reference={`INV-${b.reference}`}
       settings={settings}
+      bankDetails={bankTransferText(settings, b.reference)}
       currency={b.currency}
       timeZone={b.timezone}
       billTo={

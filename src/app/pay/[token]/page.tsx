@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { cardPaymentsReady, loadPayLink } from "@/lib/card-payments";
 import { formatMoney } from "@/lib/money";
 import { PAY_KIND_LABELS } from "@/lib/pay-links";
+import { bankTransferText } from "@/lib/proposal-pay";
 
 // "Pay now": a private link (no login) where a venue or customer pays a deposit or balance by
 // card, into the agency's own Stripe account. Shows what they pay, as on their invoice: never
@@ -23,6 +24,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const label = PAY_KIND_LABELS[t.kind];
   const justPaid = paid === "1";
   const canPay = t.open && (await cardPaymentsReady(t.agency)) && t.dueMinor > 0 && !justPaid;
+  // The business's bank details, as another way to pay, with the booking's reference.
+  const bank = t.open ? bankTransferText(t.agency.settings, t.reference || undefined) : null;
 
   return (
     <div className="min-h-screen bg-ink-50 px-4 py-10 text-ink-950">
@@ -100,9 +103,17 @@ export default async function PayPage({ params, searchParams }: { params: Promis
                       ? t.kind === "DEPOSIT"
                         ? "Your deposit is paid. Thank you!"
                         : "Nothing left to pay. Thank you!"
-                      : `Card payments aren't available right now. Please get in touch with ${t.brand}.`}
+                      : bank
+                        ? `Card payments aren't available right now. You can pay by bank transfer below.`
+                        : `Card payments aren't available right now. Please get in touch with ${t.brand}.`}
                   </p>
                 )
+              )}
+              {bank && t.dueMinor > 0 && !justPaid && (
+                <div className="card card-pad mt-4 text-sm" data-testid="bank-details">
+                  <div className="font-semibold">{canPay ? "Or pay by bank transfer" : "Pay by bank transfer"}</div>
+                  <p className="mt-1 whitespace-pre-line text-ink-700 tabular-nums">{bank}</p>
+                </div>
               )}
             </div>
           </>

@@ -26,6 +26,7 @@ export type ProposalRow = ProposalState & {
   sentAt: Date | null;
   viewedAt: Date | null;
   answeredAt: Date | null;
+  dealtWithAt?: Date | null;
   createdAt: Date;
   lines: (ProposalLineMoney & { date: string })[];
   contact?: { id: string; name: string } | null;
@@ -64,6 +65,11 @@ export function ProposalList({ proposals, today, showCustomer = true }: { propos
                   {[showCustomer ? q.contact?.name : "", first ? formatDate(new Date(`${first}T12:00:00Z`), "UTC") : "", when].filter(Boolean).join(" · ")}
                 </span>
               </span>
+              {q.status === "ACCEPTED" && !q.dealtWithAt && !q.supersededById && (
+                <span className="badge bg-amber-100 font-semibold text-amber-900" title="Accepted, and nobody has dealt with it yet">
+                  New
+                </span>
+              )}
               <ProposalStatusBadge q={q} today={today} />
               <span className="w-28 text-right text-sm tabular-nums">
                 <span className="block font-medium text-ink-950">{m(t.totalMinor)}</span>
@@ -91,6 +97,7 @@ export const proposalRowSelect = {
   sentAt: true,
   viewedAt: true,
   answeredAt: true,
+  dealtWithAt: true,
   createdAt: true,
   enquiryId: true,
   lines: { select: { saleMinor: true, costMinor: true, vatPct: true, date: true }, orderBy: { sort: "asc" } },

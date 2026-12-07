@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteDraftProposal, getProposalLink, newVersion, sendProposalNow, withdrawProposal } from "@/actions/proposals";
+import { deleteDraftProposal, getProposalLink, markProposalDealtWith, newVersion, sendProposalNow, withdrawProposal } from "@/actions/proposals";
 import { CopyField } from "@/components/client-bits";
 import { ActionForm, ConfirmButton, SubmitButton, ServerForm } from "@/components/forms";
 import { ProposalStatusBadge } from "@/components/proposal-list";
@@ -63,6 +63,16 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   const latest = versions[0];
   // The lead's Enquiry booking or wedding, cancelled when this lapsed (src/lib/lapsed-leads.ts).
   const freed = status === "DECLINED" || status === "EXPIRED" ? activity.find((a) => a.action === FREED_ACTION) : undefined;
+  // What the customer has paid so far, once it's accepted and booked: shown on the figures ("Deposit paid").
+  const paid =
+    status === "ACCEPTED" && q.eventId
+      ? ((await prisma.payment.aggregate({ where: { direction: "IN", booking: { eventId: q.eventId, agencyId: user.agencyId } }, _sum: { amountMinor: true } }))
+          ._sum.amountMinor ?? 0)
+      : null;
+  const deposit = proposalDeposit(q);
+  const depositPaid = paid !== null && deposit > 0 && paid >= deposit;
+  // Accepted and nobody has dealt with it yet: flagged as new until someone presses Dealt with.
+  const isNew = status === "ACCEPTED" && !q.dealtWithAt && !q.supersededById;
 
   return (
     <div className="mx-auto max-w-[1180px]">
@@ -119,6 +129,23 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
           . This one&apos;s link now tells the customer it has been updated{q.supersededBy.token ? " and points to the new one" : ""}.
         </div>
       )}
+      {isNew && (
+        <div
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          data-testid="new-accepted"
+        >
+          <div>
+            <div className="font-semibold">New: accepted {when(q.answeredAt!)}, needs dealing with</div>
+            <p className="mt-0.5">
+              Check the acts are confirmed and the deposit is on its way{q.event ? ", and send the contract if it needs one" : ""}. Then mark it dealt with so
+              it stops being flagged.
+            </p>
+          </div>
+          <ServerForm action={markProposalDealtWith.bind(null, q.id, false)}>
+            <button className="btn btn-primary">Dealt with</button>
+          </ServerForm>
+        </div>
+      )}
       {status === "ACCEPTED" && (
         <div className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
           <div className="font-semibold">
@@ -165,16 +192,65 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
       <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat
           label="Customer pays"
-          value={m(t.totalMinor)}
+          value={
+            // A wedding the couple choose on: the way they chose, or each way offered (a cash balance has no VAT).
+            choices.length ? (
+              chosen ? (
+                m(balancePlan(q, chosen).totalMinor)
+              ) : (
+                <span className="flex flex-col gap-1" data-testid="customer-pays-options">
+                  {choices.map((o) => (
+                    <span key={o} className="flex items-baseline gap-2">
+                      {m(balancePlan(q, o).totalMinor)}
+                      {choices.length > 1 && (
+                        <span className="text-xs font-normal tracking-normal text-ink-500">{o === "CASH" ? "balance in cash" : "by transfer"}</span>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              )
+            ) : (
+              m(t.totalMinor)
+            )
+          }
           hint={
-            [t.bookingFeeMinor ? `incl. ${m(t.bookingFeeMinor)} booking fee` : "", t.vatMinor ? `VAT ${m(t.vatMinor)}` : ""].filter(Boolean).join(" · ") ||
-            undefined
+            [
+              paid ? `${m(paid)} paid so far` : "",
+              t.bookingFeeMinor ? `incl. ${m(t.bookingFeeMinor)} booking fee` : "",
+              // VAT for the way chosen; with a choice still to make it depends on it, so it's shown on each way below.
+              ...(() => {
+                const vat = choices.length ? (chosen ? balancePlan(q, chosen).vatMinor : 0) : t.vatMinor;
+                return [vat ? `VAT ${m(vat)}` : ""];
+              })(),
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined
           }
         />
         <Stat
           label="Deposit"
-          value={proposalDeposit(q) ? m(proposalDeposit(q)) : "None"}
-          hint={[choices.length ? "Your share plus VAT" : "", q.depositDue ? `Due by ${formatDay(q.depositDue)}` : ""].filter(Boolean).join(" · ") || undefined}
+          value={
+            deposit ? (
+              <span className="flex flex-wrap items-center gap-2">
+                {m(deposit)}
+                {paid !== null && (
+                  <span
+                    className={`badge text-xs tracking-normal ${depositPaid ? "bg-emerald-100 text-emerald-800" : paid > 0 ? "bg-amber-100 text-amber-900" : "bg-ink-100 text-ink-700"}`}
+                    data-testid="deposit-stamp"
+                  >
+                    {depositPaid ? "Paid" : paid > 0 ? `${m(paid)} paid` : "Not paid yet"}
+                  </span>
+                )}
+              </span>
+            ) : (
+              "None"
+            )
+          }
+          hint={
+            [choices.length ? "Your share plus VAT" : "", !depositPaid && q.depositDue ? `Due by ${formatDay(q.depositDue)}` : ""]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          }
         />
         <Stat label="Acts are paid" value={m(t.costMinor)} hint={t.costMissing ? "Some fees not set yet" : "Staff only"} />
         <Stat tone="dark" label="We make" value={m(t.agencyMinor)} hint={t.bookingFeeMinor ? `booking fee ${m(t.bookingFeeMinor)}` : undefined} />

@@ -142,6 +142,14 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
     if (has("invoiceTerms")) data.invoiceTerms = str(form, "invoiceTerms");
     // Weddings: where a cash balance is brought, and the note under the ways to pay on every wedding proposal.
     if (has("cashAddress")) data.cashAddress = str(form, "cashAddress").replace(/\r\n?/g, "\n").slice(0, 300);
+    if (has("bankAccountName")) {
+      const name = str(form, "bankAccountName").slice(0, 80);
+      const sort = str(form, "bankSortCode").replace(/\D/g, "");
+      const account = str(form, "bankAccountNumber").replace(/\D/g, "");
+      if (sort && sort.length !== 6) throw new FormError("The sort code is 6 numbers, like 12-34-56");
+      if (account && account.length !== 8) throw new FormError("The account number is 8 numbers");
+      Object.assign(data, { bankAccountName: name, bankSortCode: sort, bankAccountNumber: account });
+    }
     if (has("payNote")) data.payNote = str(form, "payNote").replace(/\r\n?/g, "\n").slice(0, 2000);
     if (has("proposalWelcome")) data.proposalWelcome = str(form, "proposalWelcome").replace(/\r\n?/g, "\n").slice(0, 2000);
     if (has("selfBillingAgreementText")) data.selfBillingAgreementText = str(form, "selfBillingAgreementText").replace(/\r\n?/g, "\n").slice(0, 2000);

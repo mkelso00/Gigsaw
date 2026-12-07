@@ -9,6 +9,7 @@ import { receivedOnInvoice } from "@/lib/pay-links";
 import { dealBreakdown } from "@/lib/money";
 import { formatDate, localTime } from "@/lib/time";
 import { actName } from "@/lib/constants";
+import { bankTransferText, payReference } from "@/lib/proposal-pay";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -45,6 +46,7 @@ export default async function EventInvoicePage({ params }: { params: Promise<{ i
     <Invoice
       reference={`INV-${ref}`}
       settings={settings}
+      bankDetails={bankTransferText(settings, payReference(e.customer?.name, e.date))}
       currency={t.currency}
       timeZone={e.timezone}
       billTo={

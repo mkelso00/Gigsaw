@@ -64,7 +64,7 @@ const SECTIONS: { title?: string; links: NavItem[] }[] = [
 /** What the count by a menu link means. */
 const BADGE_TITLES: Record<string, string> = {
   "/artists": "New acts waiting for approval",
-  "/enquiries": "New enquiries from your website",
+  "/enquiries": "New leads, and proposals just accepted that need dealing with",
 };
 
 /** In Settings the sidebar becomes the settings menu, like Shopify's admin. */

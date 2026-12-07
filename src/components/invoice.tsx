@@ -32,6 +32,7 @@ export function Invoice({
   received,
   balanceMinor,
   payLinkToken,
+  bankDetails,
 }: {
   title?: string;
   /** Who the invoice is from, when that isn't the agency (a self-billing invoice is from the act). */
@@ -61,6 +62,8 @@ export function Invoice({
   balanceMinor?: number;
   /** The card payment link, if one's been made and there's something to pay. */
   payLinkToken?: string | null;
+  /** The business's bank details and reference (bankTransferText), for invoices to its customers. Never on an act's invoice. */
+  bankDetails?: string | null;
 }) {
   const money = (m: number) => formatMoney(m, currency);
   return (
@@ -137,6 +140,13 @@ export function Invoice({
         <p className="mt-6 text-sm">
           <span className="font-medium">Pay by card:</span> <span className="break-all">{payUrl(payLinkToken)}</span>
         </p>
+      )}
+      {/* The business's bank details, on invoices to its customers only (never on an act's self-billing invoice). */}
+      {bankDetails && (balanceMinor ?? totalMinor) > 0 && (
+        <div className="mt-6 text-sm">
+          <div className="font-medium">Pay by bank transfer</div>
+          <p className="whitespace-pre-line text-slate-700">{bankDetails}</p>
+        </div>
       )}
       {notes ?? (settings.invoiceTerms && <p className="mt-8 text-sm whitespace-pre-line text-slate-600">{settings.invoiceTerms}</p>)}
     </DocumentShell>
