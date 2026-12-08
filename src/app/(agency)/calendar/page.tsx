@@ -192,12 +192,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const awayOn = (key: string) => away.filter((e) => coversDate(e, key));
 
   const byArtist = sp.colour === "artist";
-  const colourOf = (b: (typeof bookings)[number]) => (byArtist ? (b.artist?.colour ?? "#a2a199") : b.venue ? venueColour(b.venue) : "#a2a199");
-  const legend = [
-    ...new Map(
-      bookings.map((b) => (byArtist ? [actName(b), b.artist?.colour ?? "#a2a199"] : [b.venue?.name ?? "No venue", b.venue ? venueColour(b.venue) : "#a2a199"])),
-    ),
-  ].sort((a, b) => a[0].localeCompare(b[0]));
+  // By venue: its colour. A wedding or event somewhere that isn't on the venue list (a farm, a home) gets its own colour
+  // rather than grey, which read as "off".
+  const venueLook = (b: (typeof bookings)[number]): [string, string] =>
+    b.venue ? [b.venue.name, venueColour(b.venue)] : b.eventId ? ["Weddings and events, no listed venue", EVENT_NO_VENUE_COLOUR] : ["No venue", "#a2a199"];
+  const colourOf = (b: (typeof bookings)[number]) => (byArtist ? (b.artist?.colour ?? "#a2a199") : venueLook(b)[1]);
+  const legend = [...new Map(bookings.map((b) => (byArtist ? [actName(b), b.artist?.colour ?? "#a2a199"] : venueLook(b))))].sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  );
 
   const byDay = new Map<string, typeof bookings>();
   for (const b of bookings) {
@@ -651,6 +653,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 const KEY_ON = "linear-gradient(90deg, #2563eb, #7c3aed, #be185d)";
 
 // More gigs than this in a day and the month view shows a summary and "All N gigs" instead of every chip.
+/** Confirmed weddings and events at a place that isn't on the venue list: a clear colour of their own, not grey. */
+const EVENT_NO_VENUE_COLOUR = "#be185d";
+
 /** The calendar's Type filter: all, weddings and events or venue gigs together, or one booking type. */
 const TYPE_FILTERS: [string, string][] = [
   ["", "All types"],
