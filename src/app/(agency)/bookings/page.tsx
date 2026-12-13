@@ -3,7 +3,7 @@ import Link from "next/link";
 import { FilterPanel } from "@/components/header-actions";
 import type { Prisma } from "@prisma/client";
 import { archiveBookings, deleteBookings, deleteSelectedBookings, restoreBookings } from "@/actions/bookings";
-import { SelectAll, SelectedAction } from "@/components/client-bits";
+import { SelectAll, SelectedAction, SelectionBar } from "@/components/client-bits";
 import { ArrivalBadge, ArtistDot, Empty, PageHeader, StatusBadge } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { arrivalFor, bookingListInclude } from "@/lib/bookings";
@@ -248,9 +248,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             <span className="text-sm text-ink-500">
               {archived
                 ? "Tick bookings to restore them or delete them for good."
-                : isAdmin
-                  ? "Tick bookings (or the box at the top for all) to change them together, archive them or delete them."
-                  : "Tick bookings (or the box at the top for all) to change them together or archive them."}
+                : "Tick bookings (or the box at the top for all) to change them together, archive them or delete them."}
             </span>
             <span className="flex flex-wrap gap-2">
               {archived ? (
@@ -280,22 +278,13 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     label="Archive selected"
                     confirm="Archive {n} booking{s}? They leave your lists and calendar, and acts aren't told. You can restore them from Archived."
                   />
-                  {isAdmin ? (
-                    <SelectedAction
-                      name="ids"
-                      action={deleteSelectedBookings}
-                      label="Delete selected"
-                      confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
-                      danger
-                    />
-                  ) : (
-                    <span
-                      className="self-center text-xs text-ink-500"
-                      title="Ask an admin, or archive them: archived bookings can still be deleted by an admin later."
-                    >
-                      Deleting is for admins
-                    </span>
-                  )}
+                  <SelectedAction
+                    name="ids"
+                    action={deleteSelectedBookings}
+                    label="Delete selected"
+                    confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
+                    danger
+                  />
                 </>
               )}
             </span>
@@ -320,7 +309,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                 return (
                   <tr key={b.id} className="hover:bg-slate-50">
                     <td>
-                      <input type="checkbox" name="ids" value={b.id} aria-label={`Select ${b.reference}`} className="h-4 w-4 accent-ink-950" />
+                      <input type="checkbox" name="ids" value={b.id} aria-label={`Select ${b.reference}`} className="h-5 w-5 accent-ink-950" />
                     </td>
                     <td className="whitespace-nowrap">
                       <Link href={`/bookings/${b.id}`} className="link">
@@ -354,6 +343,45 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
               })}
             </tbody>
           </table>
+          {/* Once anything is ticked: the same actions in a bar along the bottom of the screen, always in reach. */}
+          <SelectionBar name="ids">
+            {archived ? (
+              <>
+                <SelectedAction
+                  name="ids"
+                  action={restoreBookings}
+                  label="Restore"
+                  confirm="Restore {n} booking{s}? They go back into your lists and calendar."
+                />
+                {isAdmin && (
+                  <SelectedAction
+                    name="ids"
+                    action={deleteBookings}
+                    label="Delete for good"
+                    confirm="Delete {n} booking{s} for good? Their payments and check-ins go too. This can't be undone."
+                    danger
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <button className="btn btn-sm">Change</button>
+                <SelectedAction
+                  name="ids"
+                  action={archiveBookings}
+                  label="Archive"
+                  confirm="Archive {n} booking{s}? They leave your lists and calendar, and acts aren't told. You can restore them from Archived."
+                />
+                <SelectedAction
+                  name="ids"
+                  action={deleteSelectedBookings}
+                  label="Delete"
+                  confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
+                  danger
+                />
+              </>
+            )}
+          </SelectionBar>
         </form>
       )}
     </div>

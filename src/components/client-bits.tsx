@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function PrintButton({ label, quiet = false }: { label?: string; quiet?: boolean } = {}) {
   return (
@@ -126,12 +126,61 @@ export function SelectAll({ name }: { name: string }) {
     <input
       type="checkbox"
       aria-label="Select all"
-      className="h-4 w-4 accent-ink-950"
+      className="h-5 w-5 accent-ink-950"
       onChange={(e) => {
         const form = e.currentTarget.form;
         form?.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${name}"]`).forEach((c) => (c.checked = e.currentTarget.checked));
+        // Ticking boxes from code fires no change event of their own: tell the selection bar.
+        form?.dispatchEvent(new Event("change", { bubbles: true }));
       }}
     />
+  );
+}
+
+/**
+ * Once any row is ticked, a bar fixed to the bottom of the screen: how many are selected, what can be done with them
+ * (the buttons given, which act on the ticked rows of the same form) and Clear. So the actions are always in reach,
+ * however far down the list you've scrolled, on a phone too. Put it inside the form.
+ */
+export function SelectionBar({ name, children, noun = "booking" }: { name: string; children: React.ReactNode; noun?: string }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const form = anchor.current?.closest("form");
+    if (!form) return;
+    const count = () => setN(form.querySelectorAll(`input[type=checkbox][name="${name}"]:checked`).length);
+    count();
+    form.addEventListener("change", count);
+    return () => form.removeEventListener("change", count);
+  }, [name]);
+  const clear = () => {
+    const form = anchor.current?.closest("form");
+    form?.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((c) => (c.checked = false));
+    setN(0);
+  };
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {/* Room below the list, so the bar never covers its last rows. */}
+      {n > 0 && <div className="h-28" aria-hidden />}
+      {n > 0 && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur"
+          data-testid="selection-bar"
+        >
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2">
+            <span className="mr-auto text-sm font-semibold" aria-live="polite">
+              {n} {noun}
+              {n === 1 ? "" : "s"} selected
+            </span>
+            {children}
+            <button type="button" className="btn btn-sm" onClick={clear}>
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

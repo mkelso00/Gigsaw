@@ -289,8 +289,9 @@ export async function deleteBookings(form: FormData) {
  * mistake. Money is never lost this way: gigs with payments, or that are settled, are archived instead
  * (and can be deleted for good from Archived once checked). Then back to the list, saying what happened.
  */
+/** Delete the ticked bookings, for anyone on the team. Any with payments (or settled) are archived instead, so no money record goes. */
 export async function deleteSelectedBookings(form: FormData) {
-  const user = await requireAdmin();
+  const user = await requireStaff();
   const ids = tickedIds(form);
   const back = safeBack(str(form, "back"));
   if (!ids.length) redirect(back);
