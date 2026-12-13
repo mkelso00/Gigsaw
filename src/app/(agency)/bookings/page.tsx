@@ -248,7 +248,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             <span className="text-sm text-ink-500">
               {archived
                 ? "Tick bookings to restore them or delete them for good."
-                : "Tick bookings to change their times or fee together and tell the acts, or to archive them."}
+                : isAdmin
+                  ? "Tick bookings (or the box at the top for all) to change them together, archive them or delete them."
+                  : "Tick bookings (or the box at the top for all) to change them together or archive them."}
             </span>
             <span className="flex flex-wrap gap-2">
               {archived ? (
@@ -278,7 +280,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     label="Archive selected"
                     confirm="Archive {n} booking{s}? They leave your lists and calendar, and acts aren't told. You can restore them from Archived."
                   />
-                  {isAdmin && (
+                  {isAdmin ? (
                     <SelectedAction
                       name="ids"
                       action={deleteSelectedBookings}
@@ -286,6 +288,13 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
                       danger
                     />
+                  ) : (
+                    <span
+                      className="self-center text-xs text-ink-500"
+                      title="Ask an admin, or archive them: archived bookings can still be deleted by an admin later."
+                    >
+                      Deleting is for admins
+                    </span>
                   )}
                 </>
               )}
