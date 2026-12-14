@@ -86,6 +86,9 @@ test("a couple choose to pay the balance in cash, see what that costs, and sign"
     await expect(c.getByTestId("balance-TRANSFER")).toHaveText("£1,320.00");
     await expect(c.getByText("£1,580.00 in all, with the deposit.")).toBeVisible();
     await expect(c.getByText("£1,800.00 in all, with the deposit.")).toBeVisible();
+    // Each act's price is listed too, before VAT, as that's the same whichever way they pay.
+    await expect(c.getByTestId("line-price")).toHaveText("£1,500.00");
+    await expect(c.getByTestId("before-vat")).toContainText("Total before VAT£1,500.00");
     // The business's note, with its cash address put in. Never the act's fee as a fee, never "pay the band".
     await expect(c.getByTestId("pay-note")).toContainText("delivered to the following address: 63 Boverton Road, Llantwit Major, CF61 1YA.");
     await expect(c.getByText(/Act's fee|pay the band/i)).toHaveCount(0);

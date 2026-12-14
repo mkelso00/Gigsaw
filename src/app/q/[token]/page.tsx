@@ -256,11 +256,24 @@ export default async function CustomerProposalPage({ params }: { params: Promise
                 </div>
                 {linePlace(l) && <div className="text-sm text-ink-600">{linePlace(l)}</div>}
               </div>
-              {/* A wedding the couple choose on shows its deposit and balance below, not each act's price. */}
-              {!choices.length && <div className="shrink-0 text-right font-medium tabular-nums">{m(t.lines[i].grossMinor)}</div>}
+              <div className="shrink-0 text-right font-medium tabular-nums" data-testid="line-price">
+                {m(t.lines[i].grossMinor)}
+              </div>
             </li>
           ))}
         </ul>
+        {/* A wedding the couple choose on: each price before VAT, which is the same whichever way they pay. The VAT, deposit
+            and balance for each way are in the pay section below. */}
+        {choices.length > 0 && (
+          <dl className="space-y-1.5 border-t border-ink-100 bg-ink-50/60 px-5 py-4 text-sm tabular-nums" data-testid="before-vat">
+            {t.bookingFeeMinor > 0 && <Row k="Booking fee" v={m(t.bookingFeeMinor)} />}
+            <div className="flex items-baseline justify-between gap-3 pt-1 text-base font-semibold">
+              <dt>Total before VAT</dt>
+              <dd>{m(t.saleMinor + t.bookingFeeMinor)}</dd>
+            </div>
+            <p className="text-ink-500">Prices are before VAT. Your deposit, the VAT and how you&apos;d like to pay the balance are below.</p>
+          </dl>
+        )}
         {!choices.length && (
           <dl className="space-y-1.5 border-t border-ink-100 bg-ink-50/60 px-5 py-4 text-sm tabular-nums">
             {t.bookingFeeMinor > 0 && <Row k="Booking fee" v={m(t.bookingFeeMinor)} />}
