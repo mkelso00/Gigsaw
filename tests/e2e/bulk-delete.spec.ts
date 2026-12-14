@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createAct, createBooking, db, stamp } from "./support/data";
 import { hydrated } from "./support/ui";
 
-test("gigs added with no venue: find them all with the No venue filter and delete them in one go", async ({ page }) => {
+test("gigs added with no venue: find them all with the No venue filter and delete them in one go (to Archived, so it can be undone)", async ({ page }) => {
   const act = await createAct(stamp("E2E No Venue Act"));
   const name = stamp("E2E No venue run");
   const at = (days: number) => {
@@ -23,10 +23,10 @@ test("gigs added with no venue: find them all with the No venue filter and delet
   page.once("dialog", (d) => d.accept());
   await del.click();
 
-  // The outcome first (a reload after saving can clear the note before it's seen), then the note if it's there.
-  await expect.poll(() => db().booking.count({ where: { id: { in: gigs.map((g) => g.id) } } }), { timeout: 20_000 }).toBe(1);
+  // They go to Archived, not out of the database, so a mistake can be put right with Restore.
+  await expect.poll(() => db().booking.count({ where: { id: { in: gigs.map((g) => g.id) }, archivedAt: { not: null } } }), { timeout: 20_000 }).toBe(3);
   await expect(page).toHaveURL(/venue=none/);
-  expect((await db().booking.findUniqueOrThrow({ where: { id: gigs[2].id } })).archivedAt).not.toBeNull();
+  expect(await db().booking.count({ where: { id: { in: gigs.map((g) => g.id) } } })).toBe(3);
 });
 
 test("ticking bookings brings up a bar at the bottom: how many are selected, and delete from there", async ({ page }) => {
@@ -60,5 +60,6 @@ test("ticking bookings brings up a bar at the bottom: how many are selected, and
 
   page.once("dialog", (d) => d.accept());
   await bar.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect.poll(() => db().booking.count({ where: { id: { in: gigs.map((g) => g.id) } } }), { timeout: 20_000 }).toBe(0);
+  await expect.poll(() => db().booking.count({ where: { id: { in: gigs.map((g) => g.id) }, archivedAt: null } }), { timeout: 20_000 }).toBe(0);
+  expect(await db().booking.count({ where: { id: { in: gigs.map((g) => g.id) } } })).toBe(2);
 });

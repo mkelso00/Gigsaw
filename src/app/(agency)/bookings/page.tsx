@@ -225,9 +225,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
 
       {sp.deleted && (
         <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          {Number(sp.deleted) === 1 ? "1 booking deleted." : `${Number(sp.deleted) || 0} bookings deleted.`}
-          {Number(sp.kept) > 0 &&
-            ` ${Number(sp.kept)} had payments, so ${Number(sp.kept) === 1 ? "it was" : "they were"} archived instead: check them under Archived before deleting for good.`}
+          {Number(sp.deleted) === 1 ? "1 booking deleted" : `${Number(sp.deleted) || 0} bookings deleted`}: they&apos;re in Archived, so they can be put back
+          with Restore if that was a mistake.
         </p>
       )}
       {bookings.length === 0 ? (
@@ -282,7 +281,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     name="ids"
                     action={deleteSelectedBookings}
                     label="Delete selected"
-                    confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
+                    confirm="Delete {n} booking{s}? They leave your lists and calendar and go to Archived, where they can be restored. Acts aren't told."
                     danger
                   />
                 </>
@@ -376,7 +375,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                   name="ids"
                   action={deleteSelectedBookings}
                   label="Delete"
-                  confirm="Delete {n} booking{s} for good? Acts aren't told. Any with payments are archived instead, so no money is lost. This can't be undone."
+                  confirm="Delete {n} booking{s}? They leave your lists and calendar and go to Archived, where they can be restored. Acts aren't told."
                   danger
                 />
               </>

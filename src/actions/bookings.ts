@@ -289,29 +289,30 @@ export async function deleteBookings(form: FormData) {
  * mistake. Money is never lost this way: gigs with payments, or that are settled, are archived instead
  * (and can be deleted for good from Archived once checked). Then back to the list, saying what happened.
  */
-/** Delete the ticked bookings, for anyone on the team. Any with payments (or settled) are archived instead, so no money record goes. */
+/**
+ * "Delete" on the ticked bookings: they go to Archived, never straight out of the database, so a mistake (a whole list
+ * ticked by accident) is put right with Restore. Emptying Archived for good is a separate step, for admins only
+ * (deleteBookings).
+ */
 export async function deleteSelectedBookings(form: FormData) {
   const user = await requireStaff();
   const ids = tickedIds(form);
   const back = safeBack(str(form, "back"));
   if (!ids.length) redirect(back);
   const gigs = await prisma.booking.findMany({
-    where: { id: { in: ids }, agencyId: user.agencyId! },
-    select: { id: true, reference: true, status: true, _count: { select: { payments: true } } },
+    where: { id: { in: ids }, agencyId: user.agencyId!, archivedAt: null },
+    select: { id: true, reference: true },
   });
-  const keep = gigs.filter((g) => g._count.payments > 0 || g.status === "SETTLED");
-  const go = gigs.filter((g) => !keep.includes(g));
-  if (go.length) await prisma.booking.deleteMany({ where: { id: { in: go.map((g) => g.id) }, agencyId: user.agencyId! } });
-  if (keep.length)
-    await prisma.booking.updateMany({ where: { id: { in: keep.map((g) => g.id) }, agencyId: user.agencyId! }, data: { archivedAt: new Date() } });
-  // Ids read before deleting: the calendar links are found by them.
+  if (gigs.length)
+    await prisma.booking.updateMany({ where: { id: { in: gigs.map((g) => g.id) }, agencyId: user.agencyId! }, data: { archivedAt: new Date() } });
   queueCalendarSync(gigs.map((g) => g.id));
-  await logActivities(user, "BOOKING", [
-    ...go.map((g) => ({ entityId: g.id, action: "deleted", detail: g.reference })),
-    ...keep.map((g) => ({ entityId: g.id, action: "archived (has payments, so not deleted)", detail: g.reference })),
-  ]);
+  await logActivities(
+    user,
+    "BOOKING",
+    gigs.map((g) => ({ entityId: g.id, action: "deleted (moved to Archived)", detail: g.reference })),
+  );
   revalidatePath("/", "layout");
-  redirect(`${back}${back.includes("?") ? "&" : "?"}deleted=${go.length}${keep.length ? `&kept=${keep.length}` : ""}`);
+  redirect(`${back}${back.includes("?") ? "&" : "?"}deleted=${gigs.length}`);
 }
 
 /** Only the bookings list (with its filters), so the form can't send anyone elsewhere. */
