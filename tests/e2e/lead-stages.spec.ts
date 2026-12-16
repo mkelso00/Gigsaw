@@ -24,14 +24,11 @@ test("a lead goes New → Contacted → Not going ahead, and its held date is fr
   const card = page.locator(`li[id="${lead.id}"]`);
   await expect(card.getByText("New", { exact: true })).toBeVisible();
 
-  // Customer contacted: it leaves New for the Contacted tab.
+  // Customer contacted: it stays in New enquiries (still to turn into a proposal), marked Contacted.
   const contacted = card.getByRole("button", { name: "Customer contacted" });
   await hydrated(contacted);
   await contacted.click();
-  await expect(card).toBeHidden();
-  await page.getByRole("link", { name: /^Contacted/ }).click();
-  await expect(page).toHaveURL(/view=contacted/);
-  await expect(card.getByText("Contacted", { exact: true })).toBeVisible();
+  await expect(card.getByText("Contacted", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(card.getByRole("button", { name: "Customer contacted" })).toHaveCount(0);
 
   // Not going ahead, with a reason.

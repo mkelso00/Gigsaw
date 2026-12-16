@@ -23,7 +23,7 @@ test("a lead added by hand becomes a signed proposal and a locked-in wedding", a
 
   // Add the lead by hand.
   await page.goto("/dashboard");
-  await follow(page, page.getByRole("link", { name: "Leads & proposals" }), page.getByRole("heading", { level: 1, name: "Inbound leads" }));
+  await follow(page, page.getByRole("link", { name: "Leads & proposals" }), page.getByRole("heading", { level: 1, name: "Leads & proposals" }));
   await follow(page, page.getByRole("link", { name: "Add lead" }), page.getByRole("heading", { level: 1, name: "Add a lead" }));
   const addLead = page.getByRole("button", { name: "Add lead" });
   await hydrated(addLead);
@@ -121,15 +121,20 @@ test("a lead added by hand becomes a signed proposal and a locked-in wedding", a
   // The agency's proposal page shows it signed, and leads to the wedding.
   await page.goto(proposalUrl);
   await expect(page.getByText(`Signed and approved by ${leadName}`)).toBeVisible();
+  // Just accepted: called out the first time it's opened, which also stops it being flagged as new. No button to press.
+  await expect(page.getByTestId("new-accepted")).toContainText("Just accepted");
   await follow(page, page.getByRole("link", { name: "Open the event" }), page.getByText("It's locked in: no separate contract needed."));
   await expect(page).toHaveURL(/\/events\/[^/]+$/);
   // The checklist ticked "Proposal or contract signed" by itself.
   await expect(page.getByRole("button", { name: 'Mark "Proposal or contract signed" as not done' })).toBeVisible();
 
-  // The lead has moved to Proposal made.
-  await follow(page, page.getByRole("link", { name: "Leads & proposals" }), page.getByRole("heading", { level: 1, name: "Inbound leads" }));
-  const dealt = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: leadName }) });
-  await follow(page, page.getByRole("link", { name: /^Proposal made/ }), dealt);
-  await expect(page).toHaveURL(/view=done/);
-  await expect(dealt.getByText("Proposal made", { exact: true })).toBeVisible();
+  // Its proposal is under step 3, Accepted, no longer marked new now it's been opened.
+  await follow(page, page.getByRole("link", { name: "Leads & proposals" }), page.getByRole("heading", { level: 1, name: "Leads & proposals" }));
+  const steps = page.getByTestId("lead-steps");
+  await steps.getByRole("link", { name: /Accepted/ }).click();
+  await expect(page).toHaveURL(/view=accepted/);
+  await expect(steps.getByRole("link", { name: /Accepted/ })).toHaveAttribute("aria-current", "page");
+  const row = page.getByRole("link", { name: new RegExp(leadName) }).first();
+  await expect(row).toBeVisible();
+  await expect(steps.getByText(/\d+ new/)).toHaveCount(0);
 });

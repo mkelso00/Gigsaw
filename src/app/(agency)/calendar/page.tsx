@@ -525,7 +525,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     {items.map((b) => (
                       <GigHover key={b.id} card={card(b)}>
                         <Link
-                          href={`/bookings/${b.id}`}
+                          href={gigHref(b)}
                           className={`block rounded-lg px-2.5 py-2 text-xs hover:shadow-md ${look(b).className}`}
                           style={look(b).style}
                         >
@@ -624,7 +624,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     {shown.map((b) => (
                       <GigHover key={b.id} card={card(b)}>
                         <Link
-                          href={`/bookings/${b.id}`}
+                          href={gigHref(b)}
                           className={`block rounded px-1.5 py-1 text-[11px] leading-snug break-words hover:brightness-95 ${look(b).className}`}
                           style={look(b).style}
                         >
@@ -707,6 +707,9 @@ function AwayChips({ entries, max, small = false }: { entries: AwayEntry[]; max:
   );
 }
 
+/** Where a gig on the calendar opens: a wedding or event's gigs open the wedding, at that act; any other, its booking. */
+const gigHref = (b: { id: string; eventId: string | null }) => (b.eventId ? `/events/${b.eventId}#gig-${b.id}` : `/bookings/${b.id}`);
+
 type DayItem = {
   b: {
     id: string;
@@ -716,6 +719,7 @@ type DayItem = {
     setEnd: Date | null;
     arriveBy: Date;
     eventName: string;
+    eventId: string | null;
     artist: { name: string; colour: string; phone: string } | null;
     venue: { id: string; name: string; city: string; colour: string } | null;
   };
@@ -764,7 +768,7 @@ function DayList({ items, addHref }: { items: DayItem[]; addHref: string }) {
                     )}
                     <div className="text-xs font-normal">arrive {localTime(b.arriveBy, b.timezone)}</div>
                   </div>
-                  <Link href={`/bookings/${b.id}`} className="min-w-48 flex-1">
+                  <Link href={gigHref(b)} className="min-w-48 flex-1">
                     <div className="flex items-center gap-2 font-medium hover:underline">
                       {/* Until it's booked the block is in the status colour, so a dot keeps the venue's colour in view. */}
                       {look.tone !== "on" && <ArtistDot colour={colour} />}

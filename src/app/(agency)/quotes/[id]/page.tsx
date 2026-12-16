@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteDraftProposal, getProposalLink, markProposalDealtWith, newVersion, sendProposalNow, withdrawProposal } from "@/actions/proposals";
+import { deleteDraftProposal, getProposalLink, newVersion, sendProposalNow, withdrawProposal } from "@/actions/proposals";
 import { CopyField } from "@/components/client-bits";
 import { ActionForm, ConfirmButton, SubmitButton, ServerForm } from "@/components/forms";
 import { ProposalStatusBadge } from "@/components/proposal-list";
 import { PageHeader, Stat } from "@/components/ui";
+import { markAcceptedSeen } from "@/lib/accepted-seen";
 import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatDay } from "@/lib/enquiries";
@@ -71,8 +72,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
       : null;
   const deposit = proposalDeposit(q);
   const depositPaid = paid !== null && deposit > 0 && paid >= deposit;
-  // Accepted and nobody has dealt with it yet: flagged as new until someone presses Dealt with.
+  // Accepted and nobody has opened it yet: it was flagged as new until now (src/lib/accepted-seen.ts).
   const isNew = status === "ACCEPTED" && !q.dealtWithAt && !q.supersededById;
+  if (isNew) await markAcceptedSeen(user, { quoteId: q.id });
 
   return (
     <div className="mx-auto max-w-[1180px]">
@@ -130,21 +132,10 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         </div>
       )}
       {isNew && (
-        <div
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-          data-testid="new-accepted"
-        >
-          <div>
-            <div className="font-semibold">New: accepted {when(q.answeredAt!)}, needs dealing with</div>
-            <p className="mt-0.5">
-              Check the acts are confirmed and the deposit is on its way{q.event ? ", and send the contract if it needs one" : ""}. Then mark it dealt with so
-              it stops being flagged.
-            </p>
-          </div>
-          <ServerForm action={markProposalDealtWith.bind(null, q.id, false)}>
-            <button className="btn btn-primary">Dealt with</button>
-          </ServerForm>
-        </div>
+        <p className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950" data-testid="new-accepted">
+          <span className="font-semibold">Just accepted, {when(q.answeredAt!)}.</span> Next:{" "}
+          {q.event ? "open the wedding below to check the acts are confirmed and the deposit is on its way." : "check the acts are confirmed and the deposit is on its way."}
+        </p>
       )}
       {status === "ACCEPTED" && (
         <div className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">

@@ -38,6 +38,21 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       {/* A wedding or event's gig belongs under Wedding bookings in the menu, not Venue bookings. */}
       {booking.eventId && <NavSection href="/events" />}
       <BookingHeader booking={booking} />
+      {booking.event && (
+        // One act's gig in a wedding or event: the customer, payments, contract and the other acts are on the wedding.
+        <div
+          className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-pink-950"
+          data-testid="part-of-event"
+        >
+          <span className="min-w-0 flex-1">
+            This is one act&apos;s gig in <span className="font-medium">{booking.event.name}</span>. The customer, payments, contract and the other acts are all
+            there.
+          </span>
+          <Link href={`/events/${booking.event.id}#gig-${booking.id}`} className="btn btn-sm btn-primary">
+            Back to {booking.event.name}
+          </Link>
+        </div>
+      )}
       <BookingBanners booking={booking} arrival={arrival} />
 
       <div className="grid gap-6 xl:grid-cols-3">

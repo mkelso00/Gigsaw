@@ -124,15 +124,9 @@ test("an expired proposal cancels the lead's Enquiry booking, and the Proposals 
   await page.goto(`/bookings/${enquiryGig.id}`);
   await expect(page.getByText("Cancelled · Proposal expired, no reply")).toBeVisible();
 
-  // The Proposals tab's stage tabs use the same words.
-  await page.goto(`/enquiries?view=quotes&status=EXPIRED&q=${encodeURIComponent(name)}`);
-  const filters = page.getByRole("button", { name: /Filters/ });
-  await hydrated(filters);
-  await filters.click();
-  await expect(page.getByRole("navigation", { name: "Proposals by stage" }).getByRole("link", { name: /^Expired: no reply \d+$/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // It's under Not going ahead on Leads & proposals, with the same words.
+  await page.goto(`/enquiries?view=closed&q=${encodeURIComponent(name)}`);
+  await expect(page.getByTestId("lead-steps").getByRole("link", { name: "Not going ahead" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: new RegExp(name) }).getByText("Expired: no reply")).toBeVisible();
   await fitsThePhone(page);
 });

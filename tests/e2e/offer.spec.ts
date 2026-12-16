@@ -22,7 +22,10 @@ test("an act accepts an offer from its link and the booking is confirmed", async
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
   const update = page.getByRole("button", { name: "Update" });
   await hydrated(update);
-  await page.getByRole("combobox").filter({ has: page.getByRole("option", { name: "Awaiting confirmation" }) }).selectOption({ label: "Awaiting confirmation" });
+  await page
+    .getByRole("combobox")
+    .filter({ has: page.getByRole("option", { name: "Awaiting confirmation" }) })
+    .selectOption({ label: "Awaiting confirmation" });
   await update.click();
   await expect(page.getByText("Waiting for the act to answer")).toBeVisible({ timeout: 15_000 });
   const offerLink = await linkFromCopyField(page, "/o/");

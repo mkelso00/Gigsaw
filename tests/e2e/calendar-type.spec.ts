@@ -15,10 +15,12 @@ test("the calendar shows just weddings, or just venue gigs; a wedding's gig sits
   const weddingGig = await createBooking({ artistId: act.id, venueId: venue.id, status: "CONFIRMED", arriveBy: at(12), setStart: at(12), setEnd: at(12) });
   await db().booking.update({ where: { id: weddingGig.id }, data: { eventId: wedding.id, eventType: "WEDDING" } });
 
-  const gigLink = (id: string) => page.locator(`a[href="/bookings/${id}"]`);
+  // A wedding's gig opens the wedding, at that act; any other gig opens its booking.
+  const gigLink = (id: string) => page.locator(`a[href="/bookings/${id}"], a[href="/events/${wedding.id}#gig-${id}"]`);
   const show = (type: string) => page.goto(`/calendar?view=month&date=${month}-10&artist=${act.id}${type ? `&type=${type}` : ""}`);
 
   await show("");
+  await expect(page.locator(`a[href="/events/${wedding.id}#gig-${weddingGig.id}"]`)).toBeVisible();
   await expect(gigLink(pubGig.id)).toBeVisible();
   await expect(gigLink(weddingGig.id)).toBeVisible();
   await show("WEDDING");
@@ -29,6 +31,11 @@ test("the calendar shows just weddings, or just venue gigs; a wedding's gig sits
   await expect(gigLink(weddingGig.id)).toHaveCount(0);
 
   await page.goto(`/bookings/${weddingGig.id}`);
+  // Its booking page points back to the wedding, where the customer, payments and other acts are.
+  await expect(page.getByTestId("part-of-event").getByRole("link", { name: `Back to ${wedding.name}` })).toHaveAttribute(
+    "href",
+    `/events/${wedding.id}#gig-${weddingGig.id}`,
+  );
   await expect(page.getByRole("link", { name: "Wedding bookings" }).first()).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Venue bookings" }).first()).not.toHaveAttribute("aria-current", "page");
   await page.goto(`/bookings/${pubGig.id}`);

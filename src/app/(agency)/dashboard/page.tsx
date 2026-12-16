@@ -284,9 +284,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       key: "proposals-accepted",
       tone: "urgent",
       count: newAccepted,
-      text: `proposal${newAccepted === 1 ? "" : "s"} just accepted: check ${newAccepted === 1 ? "it" : "them"} over and mark ${newAccepted === 1 ? "it" : "them"} dealt with`,
-      href: "/enquiries?view=quotes&status=ACCEPTED",
-      action: "Deal with",
+      text: `proposal${newAccepted === 1 ? "" : "s"} just accepted: open ${newAccepted === 1 ? "it" : "them"} to check the acts and the deposit`,
+      href: "/enquiries?view=accepted",
+      action: "Open",
     });
   if (proposalsOut > 0)
     needs.push({
@@ -294,7 +294,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       tone: "info",
       count: proposalsOut,
       text: `proposal${proposalsOut === 1 ? " is" : "s are"} waiting for the customer's answer`,
-      href: "/enquiries?view=quotes",
+      href: "/enquiries?view=out",
       action: "See",
     });
   if (overdueDeposits.length > 0)
@@ -472,7 +472,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 const quote = q.quotes.find((x) => x.status === "ACCEPTED") ?? q.quotes.find((x) => x.status === "SENT" || x.status === "VIEWED");
                 const state =
                   q.status !== "NEW"
-                    ? { text: "Dealt with", cls: "text-ink-400" }
+                    ? { text: q.status === "CLOSED" ? "Not going ahead" : "Under way", cls: "text-ink-400" }
                     : quote?.status === "ACCEPTED"
                       ? { text: "Proposal accepted", cls: "text-emerald-700" }
                       : quote

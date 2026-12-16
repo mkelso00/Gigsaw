@@ -44,7 +44,7 @@ export function ActsSection({
               {e.bookings.map((b) => {
                 const d = dealBreakdown(b);
                 return (
-                  <tr key={b.id} className={b.status === "CANCELLED" ? "opacity-50" : ""}>
+                  <tr key={b.id} id={`gig-${b.id}`} className={`scroll-mt-24 target:bg-volt-50 ${b.status === "CANCELLED" ? "opacity-50" : ""}`}>
                     <td>
                       <Link href={`/bookings/${b.id}`} className="flex items-center gap-2 font-medium hover:underline">
                         <ArtistDot colour={b.artist?.colour ?? "#a2a199"} />

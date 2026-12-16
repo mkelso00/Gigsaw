@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { markAcceptedSeen } from "@/lib/accepted-seen";
 import { deleteEvent, deleteEventFully } from "@/actions/events";
 import { ContractPanel } from "@/components/contract-panel";
 import { PayLinksCard } from "@/components/pay-links-card";
@@ -42,6 +43,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     contractSigned,
     gateAt,
   } = await loadEventPage(user.agencyId, id);
+  // Opening the wedding counts as seeing its newly accepted proposal: it stops being flagged as new.
+  await markAcceptedSeen(user, { eventId: e.id });
   // Whose bank details the couple would see for each act (the band's lead, or the act), when they pay acts direct.
   const actIds = e.bookings.flatMap((b) => (b.artistId ? [b.artistId] : []));
   const payees = new Map(
