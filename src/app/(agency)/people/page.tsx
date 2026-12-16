@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContactsTabs } from "@/components/contacts-tabs";
+import { makeSelectedPeopleCustomers } from "@/actions/people";
+import { SelectAll, SelectedAction, SelectionBar } from "@/components/client-bits";
 import { DropMenu } from "@/components/header-actions";
 import { Icon } from "@/components/icons";
 import { Segmented } from "@/components/ui";
@@ -17,6 +19,8 @@ const SHOW = [
   ["acts", "In an act"],
   ["venues", "At a venue"],
   ["companies", "At a company"],
+  // People in nothing: often customers brought in from another system, waiting to be made private customers.
+  ["alone", "On their own"],
 ] as const;
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
@@ -26,7 +30,15 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const people = await prisma.person.findMany({
     where: {
       agencyId: user.agencyId,
-      ...(show === "acts" ? { acts: { some: {} } } : show === "venues" ? { venueId: { not: null } } : show === "companies" ? { companyId: { not: null } } : {}),
+      ...(show === "acts"
+        ? { acts: { some: {} } }
+        : show === "venues"
+          ? { venueId: { not: null } }
+          : show === "companies"
+            ? { companyId: { not: null } }
+            : show === "alone"
+              ? { acts: { none: {} }, venueId: null, companyId: null, login: null }
+              : {}),
       ...(contains
         ? {
             OR: [
@@ -95,63 +107,81 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           to put musicians into acts, or record who manages each venue.
         </Empty>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Acts</th>
-                <th>Company</th>
-                <th>Phone</th>
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((p) => (
-                <tr key={p.id} className="hover:bg-ink-50">
-                  <td>
-                    <Link href={`/people/${p.id}`} className="link">
-                      {personName(p)}
-                    </Link>
-                    {p.alias && (
-                      <div className="text-xs text-ink-500">
-                        {p.firstName} {p.surname}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap gap-1.5">
-                      {p.acts.map((m) => (
-                        <Link key={m.id} href={`/artists/${m.act.id}`} className="badge bg-ink-100 text-ink-800 hover:bg-ink-200">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.act.colour }} />
-                          {m.act.name}
-                          {m.jobTitle && <span className="text-ink-500">· {m.jobTitle}</span>}
-                        </Link>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    {p.venue ? (
-                      <Link href={`/venues/${p.venue.id}`} className="flex items-center gap-2 hover:underline">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: venueColour(p.venue) }} />
-                        {p.venue.name}
-                      </Link>
-                    ) : p.company ? (
-                      <Link href={`/contacts/${p.company.id}`} className="hover:underline">
-                        {p.company.company || p.company.name}
-                      </Link>
-                    ) : (
-                      <span className="text-ink-400">–</span>
-                    )}
-                    {p.jobTitle && <div className="text-xs text-ink-500">{p.jobTitle}</div>}
-                  </td>
-                  <td className="whitespace-nowrap">
-                    {p.phone ? <a href={`tel:${p.phone.replace(/\s/g, "")}`}>{p.phone}</a> : <span className="text-ink-400">–</span>}
-                  </td>
+        <form>
+          <div className="card overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="w-10">
+                    <SelectAll name="ids" />
+                  </th>
+                  <th>Name</th>
+                  <th>Acts</th>
+                  <th>Company</th>
+                  <th>Phone</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {people.map((p) => (
+                  <tr key={p.id} className="hover:bg-ink-50">
+                    <td>
+                      <input type="checkbox" name="ids" value={p.id} aria-label={`Select ${personName(p)}`} className="h-5 w-5 accent-ink-950" />
+                    </td>
+                    <td>
+                      <Link href={`/people/${p.id}`} className="link">
+                        {personName(p)}
+                      </Link>
+                      {p.alias && (
+                        <div className="text-xs text-ink-500">
+                          {p.firstName} {p.surname}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.acts.map((m) => (
+                          <Link key={m.id} href={`/artists/${m.act.id}`} className="badge bg-ink-100 text-ink-800 hover:bg-ink-200">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.act.colour }} />
+                            {m.act.name}
+                            {m.jobTitle && <span className="text-ink-500">· {m.jobTitle}</span>}
+                          </Link>
+                        ))}
+                      </div>
+                    </td>
+                    <td>
+                      {p.venue ? (
+                        <Link href={`/venues/${p.venue.id}`} className="flex items-center gap-2 hover:underline">
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: venueColour(p.venue) }} />
+                          {p.venue.name}
+                        </Link>
+                      ) : p.company ? (
+                        <Link href={`/contacts/${p.company.id}`} className="hover:underline">
+                          {p.company.company || p.company.name}
+                        </Link>
+                      ) : (
+                        <span className="text-ink-400">–</span>
+                      )}
+                      {p.jobTitle && <div className="text-xs text-ink-500">{p.jobTitle}</div>}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {p.phone ? <a href={`tel:${p.phone.replace(/\s/g, "")}`}>{p.phone}</a> : <span className="text-ink-400">–</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <SelectionBar name="ids" noun="person" plural="people">
+            <SelectedAction
+              name="ids"
+              action={makeSelectedPeopleCustomers}
+              label="Make private customers"
+              confirm="Make the {n} ticked into private customers? They move to Companies & customers."
+              things="people"
+              className="btn btn-sm btn-primary"
+            />
+          </SelectionBar>
+        </form>
       )}
     </div>
   );

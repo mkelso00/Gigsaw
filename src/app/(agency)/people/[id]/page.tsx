@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deletePerson, setPersonLogin, updatePerson } from "@/actions/people";
+import { deletePerson, makePersonCustomer, setPersonLogin, updatePerson } from "@/actions/people";
 import { ActionForm, ConfirmButton, SubmitButton, ServerForm } from "@/components/forms";
 import { PersonPayCard } from "@/components/pay-details-card";
 import { PersonForm } from "@/components/person-form";
@@ -166,6 +166,19 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               </Field>
               <SubmitButton>{p.login ? "Reset password" : "Create login"}</SubmitButton>
             </ActionForm>
+          </section>
+
+          <section className="card card-pad" data-testid="make-customer">
+            <h2 className="section-title">Booking a wedding or party?</h2>
+            <p className="mt-1 text-sm text-ink-500">
+              Make them a private customer, so they can be chosen as the customer on a wedding, event or booking. They move to Companies &amp; customers
+              {p.acts.length || p.venue || p.company || p.login ? ", and stay here too as they're in an act, at a venue or company, or have a login" : ""}.
+            </p>
+            <ServerForm action={makePersonCustomer.bind(null, p.id)} className="mt-3">
+              <SubmitButton className="btn w-full" pendingText="Making them a customer…">
+                Make a private customer
+              </SubmitButton>
+            </ServerForm>
           </section>
 
           <ActionForm action={deletePerson.bind(null, p.id)} className="card card-pad space-y-3">

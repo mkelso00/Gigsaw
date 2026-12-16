@@ -53,6 +53,14 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         }
       />
       <ContactsTabs active="companies" />
+      {Number(sp.made) > 0 && (
+        <p className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-testid="made-customers">
+          {Number(sp.made) === 1 ? "1 person is now a private customer" : `${Number(sp.made)} people are now private customers`}, ready to choose on a wedding
+          or booking.
+          {Number(sp.kept) > 0 &&
+            ` ${Number(sp.kept) === 1 ? "1 stays" : `${Number(sp.kept)} stay`} under People too, as they're in an act, at a venue or company, or have a login.`}
+        </p>
+      )}
       {/* One quiet line: search (it covers tags too), the type of contact, and tags in a menu. */}
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <form className="relative min-w-0 flex-1 basis-full lg:min-w-72 lg:basis-auto">

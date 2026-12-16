@@ -11,6 +11,7 @@ import { personName } from "@/lib/person-name";
 import { wouldLoop } from "@/lib/people";
 import { joinLoginToPerson } from "@/lib/act-person-link";
 import { removeAct, soloActsOf } from "@/lib/act-remove";
+import { makePeopleCustomers } from "@/lib/person-customer";
 
 // People, following Overture: a person has a company (a venue, or another company such as a
 // promoter or management firm) and can be in any number of acts, each with a job title.
@@ -274,4 +275,26 @@ export async function removeActPart(linkId: string) {
   await prisma.actLink.delete({ where: { id: l.id } });
   await logActivity(user, "ARTIST", l.parentId, "removed act from line-up", l.child.name);
   revalidatePath(`/artists/${l.parentId}`);
+}
+
+/** Make one person a private customer (src/lib/person-customer.ts), then open the customer. */
+export async function makePersonCustomer(personId: string) {
+  const user = await requireStaff();
+  const [r] = await makePeopleCustomers(user.agencyId!, [personId], user.id);
+  if (!r) redirect("/people");
+  await logActivity(user, "CONTACT", r.contactId, "made a private customer from a person", r.name);
+  revalidatePath("/", "layout");
+  redirect(`/contacts/${r.contactId}?madeCustomer=1`);
+}
+
+/** The People list: make the ticked people private customers, then show them in Companies & customers. */
+export async function makeSelectedPeopleCustomers(form: FormData) {
+  const user = await requireStaff();
+  const ids = form.getAll("ids").map(String).slice(0, 500);
+  const done = ids.length ? await makePeopleCustomers(user.agencyId!, ids, user.id) : [];
+  for (const r of done) await logActivity(user, "CONTACT", r.contactId, "made a private customer from a person", r.name);
+  revalidatePath("/", "layout");
+  const kept = done.filter((r) => r.kept).length;
+  // To the customers, where they now are (and where they're chosen from for a wedding).
+  redirect(`/contacts?type=CLIENT&made=${done.length}${kept ? `&kept=${kept}` : ""}`);
 }

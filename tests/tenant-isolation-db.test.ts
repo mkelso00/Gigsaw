@@ -125,6 +125,7 @@ describeDb("tenant isolation (database)", () => {
     expect(await actions.logCheckInForArtist(b.booking, empty, form({ kind: "ARRIVED" }))).toEqual(notFound);
     await expect(actions.setBookingArchived(b.booking, true)).rejects.toThrow("Booking not found");
     await expect(actions.deleteBooking(b.booking)).rejects.toThrow("Booking not found");
+    await expect(actions.deleteBookingScope(b.booking, form({ scope: "ALL" }))).rejects.toThrow("Booking not found");
     await expect(actions.copyBooking(b.booking, ["2027-01-01"], "PENDING", true)).rejects.toThrow("Booking not found");
     await actions.archiveBookings(form({ ids: [b.booking] }));
   });

@@ -84,9 +84,10 @@ function CompanyMessages({
   );
 }
 
-export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ContactPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ madeCustomer?: string }> }) {
   const user = await requireStaff();
   const { id } = await params;
+  const { madeCustomer } = await searchParams;
   const [contact, settings, proposals] = await Promise.all([
     prisma.contact.findFirst({
       where: { id, agencyId: user.agencyId },
@@ -129,6 +130,11 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </ServerForm>
             )}
             {contact.type === "CLIENT" && (
+              <Link href={`/events/new?customerId=${contact.id}`} className="btn">
+                Add a wedding or event
+              </Link>
+            )}
+            {contact.type === "CLIENT" && (
               <ActionForm action={makeProposal.bind(null, "contact", contact.id)}>
                 <SubmitButton className="btn" pendingText="Starting…">
                   Make a proposal
@@ -143,6 +149,12 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           </>
         }
       />
+      {madeCustomer && contact.type === "CLIENT" && (
+        <p className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-testid="made-customer">
+          {contact.name} is now a private customer, under Companies &amp; customers. Choose them as the customer on a wedding or booking, or use Add a wedding
+          or event above.
+        </p>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <section className="card card-pad">

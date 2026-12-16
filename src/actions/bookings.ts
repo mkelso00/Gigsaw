@@ -21,7 +21,7 @@ import { getSettings, logActivities, logActivity, prisma } from "@/lib/db";
 import { FormError, confirmed, handleForm, oneOf, required, str, type FormState } from "@/lib/forms";
 import { formatMoney, toMinor } from "@/lib/money";
 import { localDateKey, localTime, zonedToUtc } from "@/lib/time";
-import { applyVenuePlan, planVenueChange, VENUE_SCOPES, venueConfirm, weekdayName } from "@/lib/venue-change";
+import { applyVenuePlan, planVenueChange, VENUE_SCOPES, venueConfirm, venueTargets, weekdayName } from "@/lib/venue-change";
 import { cleanDates, copyBookingToDates } from "@/lib/copy-booking";
 import { MAX_COPY_DATES } from "@/lib/constants";
 import { log } from "@/server/log";
@@ -337,6 +337,29 @@ export async function setBookingArchived(bookingId: string, archived: boolean) {
   await logActivity(user, "BOOKING", b.id, archived ? "archived" : "restored from the archive", b.reference);
   revalidatePath("/", "layout");
   if (archived) redirect("/bookings");
+}
+
+/**
+ * "Delete" from a booking's page, for this booking alone or with the venue's other upcoming bookings like it (the same
+ * choices as copying an edit: same day and start time, same start time, same day, or all of them, from this booking's
+ * date on, src/lib/venue-change.ts). They go to Archived, never out of the database, so Restore puts a mistake right.
+ */
+export async function deleteBookingScope(bookingId: string, form: FormData) {
+  const user = await requireStaff();
+  const b = await ownBooking(user, bookingId);
+  const scope = oneOf(str(form, "scope"), VENUE_SCOPES, "ONE");
+  const others = b.archivedAt ? [] : await venueTargets(b, scope);
+  const gigs = [{ id: b.id, reference: b.reference }, ...others.map((o) => ({ id: o.id, reference: o.reference }))];
+  const ids = gigs.map((g) => g.id);
+  await prisma.booking.updateMany({ where: { id: { in: ids }, agencyId: user.agencyId!, archivedAt: null }, data: { archivedAt: new Date() } });
+  queueCalendarSync(ids);
+  await logActivities(
+    user,
+    "BOOKING",
+    gigs.map((g) => ({ entityId: g.id, action: "deleted (moved to Archived)", detail: g.reference })),
+  );
+  revalidatePath("/", "layout");
+  redirect(`/bookings?deleted=${gigs.length}`);
 }
 
 export async function addPayment(bookingId: string, _: FormState, form: FormData): Promise<FormState> {

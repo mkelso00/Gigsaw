@@ -142,7 +142,17 @@ export function SelectAll({ name }: { name: string }) {
  * (the buttons given, which act on the ticked rows of the same form) and Clear. So the actions are always in reach,
  * however far down the list you've scrolled, on a phone too. Put it inside the form.
  */
-export function SelectionBar({ name, children, noun = "booking" }: { name: string; children: React.ReactNode; noun?: string }) {
+export function SelectionBar({
+  name,
+  children,
+  noun = "booking",
+  plural = `${noun}s`,
+}: {
+  name: string;
+  children: React.ReactNode;
+  noun?: string;
+  plural?: string;
+}) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -170,8 +180,7 @@ export function SelectionBar({ name, children, noun = "booking" }: { name: strin
         >
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2">
             <span className="mr-auto text-sm font-semibold" aria-live="polite">
-              {n} {noun}
-              {n === 1 ? "" : "s"} selected
+              {n} {n === 1 ? noun : plural} selected
             </span>
             {children}
             <button type="button" className="btn btn-sm" onClick={clear}>
@@ -194,6 +203,8 @@ export function SelectedAction({
   label,
   confirm,
   danger = false,
+  things = "bookings",
+  className,
 }: {
   name: string;
   action: (form: FormData) => Promise<void>;
@@ -201,17 +212,20 @@ export function SelectedAction({
   /** The question to ask, with {n} for how many and {s} for the plural "s". */
   confirm: string;
   danger?: boolean;
+  /** What's ticked, for "Tick the … first." */
+  things?: string;
+  className?: string;
 }) {
   return (
     <button
       // React sets the method (POST) itself for a server action; naming it too is an error in dev.
       formAction={action}
-      className={`btn btn-sm ${danger ? "btn-danger" : ""}`}
+      className={className ?? `btn btn-sm ${danger ? "btn-danger" : ""}`}
       onClick={(e) => {
         const n = e.currentTarget.form?.querySelectorAll(`input[type=checkbox][name="${name}"]:checked`).length ?? 0;
         if (!n) {
           e.preventDefault();
-          window.alert("Tick the bookings first.");
+          window.alert(`Tick the ${things} first.`);
           return;
         }
         if (!window.confirm(confirm.replace("{n}", String(n)).replace("{s}", n === 1 ? "" : "s"))) e.preventDefault();
