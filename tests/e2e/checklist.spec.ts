@@ -9,6 +9,7 @@ test("a checklist item on a wedding page can be ticked and unticked", async ({ p
   const untick = page.getByRole("button", { name: `Mark "${task}" as not done` });
 
   await page.goto(`/events/${wedding.id}`);
+  await expect(page.getByTestId("event-on-calendar")).toHaveAttribute("href", `/calendar?view=day&date=${wedding.date}`);
   await expect(page.getByRole("heading", { level: 1, name: wedding.name })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Checklist", exact: true })).toBeVisible();
   await expect(tick).toBeVisible();

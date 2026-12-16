@@ -21,6 +21,8 @@ test("delete a booking and every other Friday 19:00 gig at its venue, leaving th
   const nine = await createBooking({ artistId: act.id, venueId: venue.id, status: "CONFIRMED", ...friday(1, 21) });
 
   await page.goto(`/bookings/${seven[0].id}`);
+  // The booking's day on the calendar is one click away.
+  await expect(page.getByTestId("booking-on-calendar")).toHaveAttribute("href", /\/calendar\?view=day&date=\d{4}-\d{2}-\d{2}/);
   const panel = page.getByTestId("delete-booking");
   await expect(panel).toContainText("and every other Friday at 19:00 there (2 more)");
   await expect(panel).toContainText("and every other booking there (3 more)");

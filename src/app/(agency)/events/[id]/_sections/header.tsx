@@ -18,6 +18,10 @@ export function EventHeader({ event: e, daysLeft }: { event: EventView; daysLeft
       subtitle={[dayLabel(e.date), where, e.customer?.name].filter(Boolean).join(" · ")}
       actions={
         <>
+          {/* Its gigs, as they sit on the calendar that day. */}
+          <Link href={`/calendar?view=day&date=${e.date}`} className="btn" data-testid="event-on-calendar">
+            On the calendar
+          </Link>
           {e.bookings.length > 0 && (
             <>
               <Link href="#contract" className="btn">

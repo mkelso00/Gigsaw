@@ -44,6 +44,9 @@ export function BookingHeader({ booking }: { booking: BookingView }) {
           <Link href={`/bookings/${booking.id}/edit`} className="btn">
             Edit
           </Link>
+          <Link href={`/calendar?view=day&date=${localDateKey(booking.arriveBy, tz)}`} className="btn" data-testid="booking-on-calendar">
+            On the calendar
+          </Link>
           <CopyBooking
             bookingId={booking.id}
             startDate={localDateKey(booking.arriveBy, tz)}
