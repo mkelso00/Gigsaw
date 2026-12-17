@@ -70,9 +70,15 @@ export function ActsSection({
             </tbody>
           </table>
         )}
-        <div className={`p-5 ${e.bookings.length ? "border-t border-ink-100" : ""}`}>
-          <h3 className="mb-3 text-sm font-medium text-ink-800">Add an act</h3>
-          <ActionForm action={addEventAct.bind(null, e.id)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Closed until asked for once there's an act, so it isn't mistaken for the booked act's details. */}
+        <details className={`group p-5 ${e.bookings.length ? "border-t border-ink-100" : ""}`} open={!e.bookings.length} data-testid="add-event-act">
+          <summary className="btn btn-sm w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span className="transition group-open:rotate-45" aria-hidden>
+              +
+            </span>
+            {e.bookings.length ? "Add another act" : "Add an act"}
+          </summary>
+          <ActionForm action={addEventAct.bind(null, e.id)} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="sm:col-span-2">
               <span className="label">Act</span>
               <select name="artistId" defaultValue="" className="input">
@@ -130,7 +136,7 @@ export function ActsSection({
             </div>
           </ActionForm>
           <p className="hint">Each act gets its own booking: they see their times, the plan below and their own fee (the cost). Never the sale.</p>
-        </div>
+        </details>
       </div>
     </section>
   );
