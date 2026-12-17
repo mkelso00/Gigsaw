@@ -237,11 +237,13 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
         <div className="min-w-0 space-y-6 xl:col-span-2">
           <section>
             <h2 className="section-title mb-3">Upcoming</h2>
-            {upcoming.length === 0 ? <Empty>No upcoming shows.</Empty> : <BookingTable rows={upcoming} />}
+            {upcoming.length === 0 ? <Empty>No upcoming shows.</Empty> : <BookingTable rows={upcoming.slice(0, SHOWN)} />}
+            <MoreLink count={upcoming.length} href={`/bookings?show=all&artist=${artist.id}`} />
           </section>
           <section>
             <h2 className="section-title mb-3">Past shows and arrival history</h2>
-            {past.length === 0 ? <Empty>No past shows yet.</Empty> : <BookingTable rows={past} showArrival />}
+            {past.length === 0 ? <Empty>No past shows yet.</Empty> : <BookingTable rows={past.slice(0, SHOWN)} showArrival />}
+            <MoreLink count={past.length} href={`/bookings?show=all&when=past&artist=${artist.id}`} />
           </section>
         </div>
 
@@ -467,6 +469,22 @@ export default async function ArtistPage({ params }: { params: Promise<{ id: str
         </div>
       </div>
     </div>
+  );
+}
+
+// A busy act has hundreds of gigs a year: the page shows the nearest ones and links to the rest on Bookings.
+// The arrival stats above still count every past gig.
+const SHOWN = 50;
+
+function MoreLink({ count, href }: { count: number; href: string }) {
+  if (count <= SHOWN) return null;
+  return (
+    <p className="mt-2 text-sm text-ink-500" data-testid="act-more-gigs">
+      Showing the nearest {SHOWN} of {count}.{" "}
+      <Link href={href} className="link">
+        See them all on Bookings
+      </Link>
+    </p>
   );
 }
 

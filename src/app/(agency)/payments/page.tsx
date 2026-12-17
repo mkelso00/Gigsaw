@@ -24,6 +24,9 @@ export const metadata: Metadata = { title: "Payments" };
 const TABS = ["collect", "history"] as const;
 type Tab = (typeof TABS)[number];
 
+// Each venue or client shows its latest unpaid gigs; the button still marks every one of them received.
+const ROWS_SHOWN = 20;
+
 type Row = { id: string; reference: string; date: string; act: string; amount: number; days: number };
 type Group = { key: string; name: string; colour?: string; href?: string; rows: Row[]; total: number };
 
@@ -52,8 +55,21 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             currency: cur,
             ...(upcoming ? {} : { arriveBy: { lt: zonedToUtc(addDaysToKey(today, 1), "00:00", tz) } }),
           },
-          include: {
-            payments: true,
+          // Only what the sums and the rows need: a busy business has thousands of these.
+          select: {
+            id: true,
+            reference: true,
+            eventName: true,
+            arriveBy: true,
+            timezone: true,
+            dealType: true,
+            feeMinor: true,
+            artistFeeMinor: true,
+            commissionPct: true,
+            vatPct: true,
+            bookingFeeMinor: true,
+            vatOnShare: true,
+            payments: { select: { direction: true, kind: true, amountMinor: true } },
             artist: { select: { id: true, name: true, colour: true } },
             venue: { select: { id: true, name: true, colour: true } },
             promoter: { select: { id: true, name: true, type: true } },
@@ -294,7 +310,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                         </tr>
                       </thead>
                       <tbody>
-                        {g.rows.map((r) => (
+                        {g.rows.slice(-ROWS_SHOWN).map((r) => (
                           <tr key={r.id}>
                             <td>
                               <Link href={`/bookings/${r.id}`} className="hover:underline">
@@ -311,19 +327,20 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                         ))}
                       </tbody>
                     </table>
+                    {g.rows.length > ROWS_SHOWN && (
+                      <p className="mt-2 text-sm text-ink-500">
+                        Showing the latest {ROWS_SHOWN} of {g.rows.length}. Marking received covers all {g.rows.length}.
+                      </p>
+                    )}
                     <ActionForm action={markPaid} className="mt-3 flex flex-wrap items-center justify-end gap-3">
                       <input type="hidden" name="direction" value="IN" />
-                      {g.rows.map((r) => (
-                        <input key={r.id} type="hidden" name="id" value={r.id} />
-                      ))}
+                      <input type="hidden" name="ids" value={g.rows.map((r) => r.id).join(",")} />
                       {g.href && (
                         <Link href={g.href} className="link text-sm">
                           Open
                         </Link>
                       )}
-                      <SubmitButton pendingText="Saving…">
-                        {`Mark ${m(g.total)} received`}
-                      </SubmitButton>
+                      <SubmitButton pendingText="Saving…">{`Mark ${m(g.total)} received`}</SubmitButton>
                     </ActionForm>
                   </div>
                 </details>

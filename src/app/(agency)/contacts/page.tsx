@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { ContactsTabs } from "@/components/contacts-tabs";
 import { DropMenu } from "@/components/header-actions";
 import { Icon } from "@/components/icons";
+import { PAGE_SIZE, Pager, pageFrom } from "@/components/pager";
 import { Empty, PageHeader, Segmented } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { CONTACT_TYPES, CONTACT_TYPE_LABELS, type ContactType, CONTACT_TYPE_PLURALS } from "@/lib/constants";
@@ -29,10 +30,21 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       { notes: { some: { body: { contains: sp.q, mode: "insensitive" } } } },
     ];
   }
-  const [contacts, allTags] = await Promise.all([
-    prisma.contact.findMany({ where, orderBy: { name: "asc" }, include: { _count: { select: { bookings: { where: { archivedAt: null } } } } } }),
-    prisma.contact.findMany({ where: { agencyId: user.agencyId }, select: { tags: true } }),
+  // A page at a time: private customers brought in from another system can run to thousands.
+  const [total, allTags] = await Promise.all([
+    prisma.contact.count({ where }),
+    prisma.contact.findMany({ where: { agencyId: user.agencyId, tags: { not: "" } }, select: { tags: true } }),
   ]);
+  const page = pageFrom(sp.page, total);
+  const contacts = await prisma.contact.findMany({
+    where,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, company: true, type: true, email: true, phone: true, _count: { select: { bookings: { where: { archivedAt: null } } } } },
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  });
+  const pageHref = (n: number) =>
+    `/contacts?${new URLSearchParams(Object.entries({ type: sp.type, tag: sp.tag, q: sp.q, page: n > 1 ? String(n) : "" }).filter((e): e is [string, string] => !!e[1]))}`;
   const tags = [...new Set(allTags.flatMap((c) => splitTags(c.tags)))].sort();
 
   return (
@@ -134,6 +146,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           </table>
         </div>
       )}
+      <Pager page={page} total={total} href={pageHref} noun="companies and customers" />
     </div>
   );
 }

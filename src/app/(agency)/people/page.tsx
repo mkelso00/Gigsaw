@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { ContactsTabs } from "@/components/contacts-tabs";
 import { makeSelectedPeopleCustomers } from "@/actions/people";
 import { SelectAll, SelectedAction, SelectionBar } from "@/components/client-bits";
 import { DropMenu } from "@/components/header-actions";
 import { Icon } from "@/components/icons";
+import { PAGE_SIZE, Pager, pageFrom } from "@/components/pager";
 import { Segmented } from "@/components/ui";
 import { Empty, PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
@@ -23,40 +25,52 @@ const SHOW = [
   ["alone", "On their own"],
 ] as const;
 
-export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
+export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string; page?: string }> }) {
   const user = await requireStaff();
-  const { q, show } = await searchParams;
+  const { q, show, page: pageParam } = await searchParams;
   const contains = q ? { contains: q, mode: "insensitive" as const } : null;
+  const where: Prisma.PersonWhereInput = {
+    agencyId: user.agencyId,
+    ...(show === "acts"
+      ? { acts: { some: {} } }
+      : show === "venues"
+        ? { venueId: { not: null } }
+        : show === "companies"
+          ? { companyId: { not: null } }
+          : show === "alone"
+            ? { acts: { none: {} }, venueId: null, companyId: null, login: null }
+            : {}),
+    ...(contains
+      ? {
+          OR: [
+            { firstName: contains },
+            { surname: contains },
+            { alias: contains },
+            { email: contains },
+            { phone: contains },
+            { acts: { some: { act: { name: contains } } } },
+            { venue: { name: contains } },
+            { company: { name: contains } },
+          ],
+        }
+      : {}),
+  };
+  // A page at a time: businesses bring in thousands of people from their old system.
+  const total = await prisma.person.count({ where });
+  const page = pageFrom(pageParam, total);
   const people = await prisma.person.findMany({
-    where: {
-      agencyId: user.agencyId,
-      ...(show === "acts"
-        ? { acts: { some: {} } }
-        : show === "venues"
-          ? { venueId: { not: null } }
-          : show === "companies"
-            ? { companyId: { not: null } }
-            : show === "alone"
-              ? { acts: { none: {} }, venueId: null, companyId: null, login: null }
-              : {}),
-      ...(contains
-        ? {
-            OR: [
-              { firstName: contains },
-              { surname: contains },
-              { alias: contains },
-              { email: contains },
-              { phone: contains },
-              { acts: { some: { act: { name: contains } } } },
-              { venue: { name: contains } },
-              { company: { name: contains } },
-            ],
-          }
-        : {}),
+    where,
+    include: {
+      acts: { include: { act: { select: { id: true, name: true, colour: true } } } },
+      venue: { select: { id: true, name: true, colour: true } },
+      company: { select: { id: true, name: true, company: true } },
     },
-    include: { acts: { include: { act: { select: { id: true, name: true, colour: true } } } }, venue: true, company: true, login: { select: { id: true } } },
-    orderBy: [{ firstName: "asc" }, { surname: "asc" }],
+    orderBy: [{ firstName: "asc" }, { surname: "asc" }, { id: "asc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
   });
+  const pageHref = (n: number) =>
+    `/people?${new URLSearchParams(Object.entries({ q, show, page: n > 1 ? String(n) : "" }).filter((e): e is [string, string] => !!e[1]))}`;
 
   return (
     <div>
@@ -181,6 +195,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               className="btn btn-sm btn-primary"
             />
           </SelectionBar>
+          <Pager page={page} total={total} href={pageHref} noun="people" />
         </form>
       )}
     </div>

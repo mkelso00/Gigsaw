@@ -1,5 +1,6 @@
 import type { VenueSlot } from "@prisma/client";
 import { createSlots, deleteSlot, stopSlot, updateSlot } from "@/actions/slots";
+import { Combobox } from "@/components/combobox";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/forms";
 import { Field } from "@/components/ui";
 import { BOOKING_STATUS_LABELS, CURRENCIES, EVENT_TYPES, EVENT_TYPE_LABELS, eventTypeLabel } from "@/lib/constants";
@@ -71,25 +72,26 @@ function SlotFields({
           ))}
         </select>
       </Field>
-      <Field label="Regular act" hint="Used by “book regulars”">
-        <select name="artistId" defaultValue={slot?.artistId ?? ""} className="input">
-          <option value="">None, fill each week</option>
-          {artists.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+      <Field label="Regular act" hint="Used by “book regulars”" htmlFor={`slot-act-${slot?.id ?? "new"}`}>
+        <Combobox
+          id={`slot-act-${slot?.id ?? "new"}`}
+          name="artistId"
+          options={artists}
+          defaultValue={slot?.artistId ?? ""}
+          emptyLabel="None, fill each week"
+          placeholder="Type an act"
+        />
       </Field>
-      <Field label="Who pays">
-        <select name="promoterId" defaultValue={slot?.promoterId ?? ""} className="input">
-          <option value="">Not set</option>
-          {contacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+      <Field label="Who pays" htmlFor={`slot-payer-${slot?.id ?? "new"}`}>
+        {/* Type to search: a business can have thousands of companies and customers, and a <select> in every slot drew them all. */}
+        <Combobox
+          id={`slot-payer-${slot?.id ?? "new"}`}
+          name="promoterId"
+          options={contacts}
+          defaultValue={slot?.promoterId ?? ""}
+          emptyLabel="Not set"
+          placeholder="Type a company or customer"
+        />
       </Field>
       <Field label="Booking type">
         <select name="eventType" defaultValue={slot?.eventType ?? "GIG"} className="input">

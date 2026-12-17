@@ -18,12 +18,17 @@ import { localDateKey, zonedToUtc } from "@/lib/time";
  * Logs a payment for whatever is still owed on each. A gig that's been and gone and is now
  * paid both ways is marked Settled.
  */
+const MAX_AT_ONCE = 2000;
+
 export async function markPaid(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireStaff();
   return handleForm(async () => {
     const direction = str(form, "direction") === "OUT" ? "OUT" : "IN";
-    const ids = form.getAll("id").map(String).slice(0, 500);
+    // One "id" per gig, or all of them in one "ids" field (Payments sends a venue's whole list that way, to keep the page small).
+    const ids = [...new Set([...form.getAll("id").map(String), ...str(form, "ids").split(",")].map((s) => s.trim()).filter(Boolean))];
     if (!ids.length) throw new FormError("Nothing to mark as paid");
+    // Every one asked for is marked, or none: the button's total covers them all.
+    if (ids.length > MAX_AT_ONCE) throw new FormError(`That's more than ${MAX_AT_ONCE.toLocaleString("en-GB")} bookings at once. Mark them in smaller groups.`);
     let count = 0;
     let total = 0;
     let currency = "GBP";

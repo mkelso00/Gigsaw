@@ -67,6 +67,28 @@ describeDb("double taps (database)", () => {
     expect(payments[0].amountMinor).toBe(50_000);
   });
 
+  it("markPaid takes a whole list in one ids field, past the old 500 limit", async () => {
+    const { markPaid } = await import("@/actions/payments");
+    const setStart = new Date(Date.now() - 2 * day);
+    const data = Array.from({ length: 520 }, () => ({
+      agencyId,
+      reference: `C-${++ref}`,
+      artistId: actId,
+      status: "CONFIRMED",
+      arriveBy: setStart,
+      setStart,
+      feeMinor: 100,
+      demo: true,
+    }));
+    await prisma.booking.createMany({ data });
+    const ids = (await prisma.booking.findMany({ where: { agencyId, reference: { in: data.map((d) => d.reference) } }, select: { id: true } })).map(
+      (b) => b.id,
+    );
+    const res = await markPaid(empty, form({ direction: "IN", ids: ids.join(",") }));
+    expect(res?.ok).toMatch(/^520 bookings marked paid/);
+    expect(await prisma.payment.count({ where: { bookingId: { in: ids } } })).toBe(520);
+  });
+
   it("bookFromReply makes one booking", async () => {
     const { bookFromReply } = await import("@/actions/availability");
     const req = await prisma.availabilityRequest.create({
