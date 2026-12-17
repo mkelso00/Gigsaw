@@ -79,7 +79,7 @@ describe("providers", () => {
   it("turns each one on only when all its settings are there", () => {
     const e = parseEnv({
       RESEND_API_KEY: "re_1",
-      MAIL_FROM: "Gigsaw <bookings@send.gigsaw.live>",
+      MAIL_FROM: "Gigsaw <comms@m.gigsaw.live>",
       TWILIO_ACCOUNT_SID: "AC1",
       TWILIO_AUTH_TOKEN: "t",
       TWILIO_FROM: "+447700900000",
@@ -88,8 +88,8 @@ describe("providers", () => {
       GOOGLE_CLIENT_ID: "g",
       GOOGLE_CLIENT_SECRET: "gs",
     }).env;
-    expect(e.email).toEqual({ apiKey: "re_1", from: "Gigsaw <bookings@send.gigsaw.live>" });
-    expect(e.mailFromAddress).toBe("bookings@send.gigsaw.live");
+    expect(e.email).toEqual({ apiKey: "re_1", from: "Gigsaw <comms@m.gigsaw.live>" });
+    expect(e.mailFromAddress).toBe("comms@m.gigsaw.live");
     expect(e.sms?.from).toBe("+447700900000");
     expect(e.vapid).toEqual({ publicKey: "pub", privateKey: "priv" });
     expect(e.oauth.google).toEqual({ clientId: "g", clientSecret: "gs" });

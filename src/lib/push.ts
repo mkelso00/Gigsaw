@@ -31,7 +31,7 @@ export async function vapidKeys(): Promise<Keys> {
 }
 
 function subject() {
-  return `mailto:${env().mailFromAddress ?? "alerts@send.gigsaw.live"}`;
+  return `mailto:${env().mailFromAddress ?? "comms@m.gigsaw.live"}`;
 }
 
 export type PushPayload = {

@@ -156,7 +156,7 @@ ${c.intro ? para(c.intro) : ""}${highlight}${changes}${rows}${steps}${cta}${c.ou
 
 /**
  * The From line for an email sent on behalf of a business: its name with Gigsaw's verified
- * sending address, e.g. `"Suave Agency" <alerts@send.gigsaw.live>`. The name is cleaned so it
+ * sending address, e.g. `"Suave Agency" <comms@m.gigsaw.live>`. The name is cleaned so it
  * can't break the header (no quotes, angle brackets or line breaks) and kept to 60 characters.
  * With no usable name or address, the configured MAIL_FROM is used as it is.
  */

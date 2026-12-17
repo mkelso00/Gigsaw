@@ -78,10 +78,10 @@ describe("redactLinks", () => {
 });
 
 describe("fromWithName", () => {
-  const base = "Gigsaw <alerts@send.gigsaw.live>";
-  const address = "alerts@send.gigsaw.live";
+  const base = "Gigsaw <comms@m.gigsaw.live>";
+  const address = "comms@m.gigsaw.live";
   it("sends as the business name with Gigsaw's address", () => {
-    expect(fromWithName(base, address, "Suave Agency")).toBe('"Suave Agency" <alerts@send.gigsaw.live>');
+    expect(fromWithName(base, address, "Suave Agency")).toBe('"Suave Agency" <comms@m.gigsaw.live>');
   });
   it("keeps the configured sender when there's no name or address", () => {
     expect(fromWithName(base, address, "")).toBe(base);
@@ -89,7 +89,7 @@ describe("fromWithName", () => {
     expect(fromWithName(base, null, "Suave Agency")).toBe(base);
   });
   it("can't break the header", () => {
-    expect(fromWithName(base, address, 'Bad "Name" <x@y.z>\r\nBcc: a@b.c')).toBe('"Bad Name x@y.z Bcc: a@b.c" <alerts@send.gigsaw.live>');
-    expect(fromWithName(base, address, "A".repeat(80))).toBe(`"${"A".repeat(60)}" <alerts@send.gigsaw.live>`);
+    expect(fromWithName(base, address, 'Bad "Name" <x@y.z>\r\nBcc: a@b.c')).toBe('"Bad Name x@y.z Bcc: a@b.c" <comms@m.gigsaw.live>');
+    expect(fromWithName(base, address, "A".repeat(80))).toBe(`"${"A".repeat(60)}" <comms@m.gigsaw.live>`);
   });
 });

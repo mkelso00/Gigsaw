@@ -22,7 +22,7 @@ export type ServerEnv = {
   databaseUrl: string;
   /** The site's public address for links in emails and texts, with no trailing slash. */
   appUrl: string;
-  /** MAIL_FROM as set, like "Gigsaw <bookings@send.gigsaw.live>", and just its address. */
+  /** MAIL_FROM as set, like "Gigsaw <comms@m.gigsaw.live>", and just its address. */
   mailFrom: string;
   mailFromAddress: string | null;
   /** Resend, when both its key and a sending address are set. */
@@ -174,7 +174,7 @@ export function parseEnv(raw: RawEnv): EnvCheck {
   const mailFrom = read(raw, "MAIL_FROM");
   const mailFromAddress = mailFrom.match(/[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/)?.[0] ?? null;
   if (resendKey && !mailFrom) warnings.push("Email is half set up: RESEND_API_KEY is set but MAIL_FROM is not, so emails stay in the Outbox.");
-  if (mailFrom && !mailFromAddress) warnings.push('MAIL_FROM has no email address in it. Set it like "Gigsaw <bookings@send.gigsaw.live>".');
+  if (mailFrom && !mailFromAddress) warnings.push('MAIL_FROM has no email address in it. Set it like "Gigsaw <comms@m.gigsaw.live>".');
   if (mailFrom && !resendKey && isProduction) warnings.push("MAIL_FROM is set but RESEND_API_KEY is not, so emails stay in the Outbox.");
   const email = resendKey && mailFrom ? { apiKey: resendKey, from: mailFrom } : null;
 
