@@ -49,7 +49,8 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
           billingEmail: email,
         },
       });
-      await tx.settings.create({ data: { agencyId: agency.id, agencyName: name, agencyEmail: email } });
+      // setupGuideAt: they're taken through setup straight away (src/lib/setup-guide.ts).
+      await tx.settings.create({ data: { agencyId: agency.id, agencyName: name, agencyEmail: email, setupGuideAt: new Date() } });
       return tx.user.create({
         data: {
           email,
@@ -79,5 +80,5 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
     await createSession(admin.id);
   });
   if (res?.error) return res;
-  redirect("/dashboard?welcome=1");
+  redirect("/welcome");
 }

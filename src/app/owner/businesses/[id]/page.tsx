@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { addAgencyAdmin, resendWelcome, resetUserPassword, setAgencyUserRole, setStatementPaid, updateAgency } from "@/actions/owner";
 import { ActionForm, SubmitButton, ServerForm } from "@/components/forms";
 import Link from "next/link";
+import { SetupBar } from "@/components/setup-progress";
+import { loadSetupProgress } from "@/lib/setup-guide";
 import { Icon } from "@/components/icons";
 import { Badge, SettingsCard, SettingsSection } from "@/components/settings-ui";
 import { Field } from "@/components/ui";
@@ -61,6 +63,9 @@ export default async function OwnerAgencyPage({ params, searchParams }: { params
   )
     .filter((b) => gigMonth(b) === thisMonth)
     .map((b) => ({ ...b, why: notBilledReason({ ...b, arrived: b.checkIns.length > 0, hasAct: !!b.artistId }, now) }));
+  // Setup progress, for businesses added since the guided setup (src/lib/setup-guide.ts).
+  const setupSettings = await prisma.settings.findUnique({ where: { agencyId: agency.id }, select: { setupGuideAt: true, setupWizardDoneAt: true } });
+  const setup = setupSettings?.setupGuideAt ? await loadSetupProgress(agency.id) : null;
   const money = (m: number) => formatMoney(m, agency.billingCurrency);
   const staff = agency.users.filter((u) => u.role !== "ARTIST");
   const artists = agency.users.filter((u) => u.role === "ARTIST");
@@ -100,6 +105,39 @@ export default async function OwnerAgencyPage({ params, searchParams }: { params
       )}
 
       <div className="space-y-10">
+        {setup && (
+          <SettingsSection
+            title="Setup"
+            description={
+              setupSettings?.setupWizardDoneAt
+                ? "How far through Getting started they are. Steps tick themselves off from their own data."
+                : "They haven't finished the first-sign-in setup yet."
+            }
+          >
+            <div className="card card-pad" data-testid="owner-setup">
+              <div className="mb-2 flex items-baseline justify-between text-sm">
+                <span className="font-medium">
+                  {setup.finished} of {setup.total} done
+                </span>
+                {setup.next && <span className="text-ink-500">Next: {setup.next.title}</span>}
+              </div>
+              <SetupBar progress={setup} />
+              <ul className="mt-4 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                {setup.steps.map((st) => (
+                  <li key={st.key} className="flex items-center gap-2">
+                    <span className={st.done ? "text-emerald-600" : st.skipped ? "text-ink-400" : "text-ink-300"} aria-hidden>
+                      {st.done ? "✓" : st.skipped ? "–" : "○"}
+                    </span>
+                    <span className={st.done || st.skipped ? "text-ink-500" : ""}>
+                      {st.title}
+                      {st.skipped && " (skipped)"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </SettingsSection>
+        )}
         <PlanSection agency={agency} staffCount={staff.length} />
         <SettingsSection title="Usage" description="Bookings that count each month, from three months ago to eight months ahead.">
           <div className="card overflow-x-auto">

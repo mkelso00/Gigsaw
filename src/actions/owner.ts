@@ -61,7 +61,10 @@ export async function createAgency(_: FormState, form: FormData): Promise<FormSt
           ownerNotes: str(form, "ownerNotes"),
         },
       });
-      await tx.settings.create({ data: { agencyId: agency.id, agencyName: name, agencyEmail: adminEmail, defaultCurrency: currency } });
+      // setupGuideAt: the admin is taken through setup on first sign-in (src/lib/setup-guide.ts).
+      await tx.settings.create({
+        data: { agencyId: agency.id, agencyName: name, agencyEmail: adminEmail, defaultCurrency: currency, setupGuideAt: new Date() },
+      });
       const admin = await tx.user.create({ data: { email: adminEmail, name: adminName, role: "ADMIN", agencyId: agency.id, passwordHash } });
       return { agency, admin };
     });

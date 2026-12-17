@@ -3,6 +3,7 @@ import Link from "next/link";
 import { NewBookingButton } from "@/components/calendar-add";
 import { Icon } from "@/components/icons";
 import { StatusPicker } from "@/components/status-picker";
+import { SetupBanner } from "@/components/setup-progress";
 import { PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { unresolvedPastWhere } from "@/lib/billing";
@@ -16,6 +17,7 @@ import { venueColour } from "@/lib/rota";
 import { addDaysToKey, formatDate, localDateKey, zonedToUtc } from "@/lib/time";
 import { oneOffsNeedingAct, unfilledSlots } from "@/lib/unfilled";
 import { NEW_ACCEPTED } from "@/lib/proposals";
+import { guideState, loadSetupProgress } from "@/lib/setup-guide";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -27,6 +29,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const user = await requireStaff();
   const settings = await getSettings(user.agencyId);
+  // A new business's admins: how far through Getting started they are, until it's finished or put away.
+  const setup = user.role === "ADMIN" && guideState(settings).checklist ? await loadSetupProgress(user.agencyId) : null;
   const now = new Date();
   const cur = settings.defaultCurrency;
   const tz = settings.defaultTimezone;
@@ -328,6 +332,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         title={`Hello, ${user.name.split(" ")[0]}`}
         subtitle={needs.length === 0 ? "Nothing needs you right now." : `${needs.length} thing${needs.length === 1 ? "" : "s"} could use you today.`}
       />
+      {setup && <SetupBanner progress={setup} />}
 
       {/* Only shows when something needs doing, so a quiet day is a short page. */}
       {needs.length > 0 && (

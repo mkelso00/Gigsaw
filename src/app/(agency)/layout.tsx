@@ -16,12 +16,17 @@ import { OPEN_WHEN_LOCKED, billingState } from "@/lib/subscription";
 import { localDateKey } from "@/lib/time";
 import { oneOffsNeedingAct, unfilledSlots } from "@/lib/unfilled";
 import { NEW_ACCEPTED } from "@/lib/proposals";
+import { guideState } from "@/lib/setup-guide";
+import { redirect } from "next/navigation";
 
 export default async function AgencyLayout({ children }: { children: React.ReactNode }) {
   // Open while locked, so Plan and Profile have their frame: each other page's own requireStaff sends it to Plan.
   const user = await requireStaff({ allowLocked: true });
   const theme = (await cookies()).get("gigsaw_theme")?.value === "dark" ? "dark" : "light";
   const settings = await getSettings(user.agencyId);
+  // A new business's admin starts with the short setup wizard (src/lib/setup-guide.ts) until it's done or skipped.
+  // Not while the account is locked: Plan comes first, and /welcome would send them straight back to it.
+  if (user.role === "ADMIN" && guideState(settings).wizard && !isLocked(user)) redirect("/welcome");
   const today = localDateKey(new Date(), settings.defaultTimezone);
   // New booking's acts, venues, contacts and away days load when it's opened (loadQuickBookingLists), not here on every page.
   const [unfilled, noAct, newActs, newEnquiries, newAccepted] = await Promise.all([

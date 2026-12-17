@@ -96,103 +96,111 @@ model BillingStatement {
 }
 
 model Settings {
-  agencyId                 String  @id
-  agency                   Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  agencyName               String  @default("My Agency")
-  agencyEmail              String  @default("")
-  agencyAddress            String  @default("")
+  agencyId                 String    @id
+  agency                   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agencyName               String    @default("My Agency")
+  agencyEmail              String    @default("")
+  agencyAddress            String    @default("")
   // Who acts call about a gig (e.g. the business's bookings manager), shown on every gig in the act app,
   // calendar and day sheet in place of the promoter. Empty: the promoter shows as before.
-  actContactName           String  @default("")
-  actContactPhone          String  @default("")
+  actContactName           String    @default("")
+  actContactPhone          String    @default("")
   // How emails from this business look: colours, website, phone and the enquiry reply's "What happens next"
   // (src/lib/email-design.ts). The logo is kept separately, in BrandLogo.
-  emailDesign              Json    @default("{}")
-  defaultTimezone          String  @default("Europe/London")
-  defaultCurrency          String  @default("GBP")
-  defaultCommission        Float   @default(15)
+  emailDesign              Json      @default("{}")
+  defaultTimezone          String    @default("Europe/London")
+  defaultCurrency          String    @default("GBP")
+  defaultCommission        Float     @default(15)
   // Minutes after the call time before an arrival counts as late.
-  lateGraceMinutes         Int     @default(5)
+  lateGraceMinutes         Int       @default(5)
   // Minutes an artist needs to pack down and get going between two gigs, on top of travel.
-  changeoverMinutes        Int     @default(15)
+  changeoverMinutes        Int       @default(15)
   // How close (in metres) a check-in must be to the venue to count as "on site".
-  geofenceMetres           Int     @default(500)
+  geofenceMetres           Int       @default(500)
   // Arrival alerts. The booking's agent (or as alertRouting says) is alerted; these add an on-call contact.
-  overdueAlerts            Boolean @default(true)
-  alertEmail               String  @default("")
-  alertPhone               String  @default("")
+  overdueAlerts            Boolean   @default(true)
+  alertEmail               String    @default("")
+  alertPhone               String    @default("")
   // Tell the client (the booking's promoter or client contact) when the artist arrives.
-  clientArrivalMessages    Boolean @default(true)
+  clientArrivalMessages    Boolean   @default(true)
   // Weddings and events: automatic emails to the customer and the acts, and a review link for the thank-you.
-  eventEmails              Boolean @default(true)
+  eventEmails              Boolean   @default(true)
   // The business's own wedding/event plan fields, e.g. [{ id, label: "Ceremony time" }] (src/lib/event-plan.ts).
-  planExtraFields          Json    @default("[]")
+  planExtraFields          Json      @default("[]")
   // Tell the customer when an act is confirmed: EVENTS (weddings and private events) | ALL | OFF
-  customerConfirmations    String  @default("EVENTS")
-  reviewLink               String  @default("")
+  customerConfirmations    String    @default("EVENTS")
+  reviewLink               String    @default("")
   // A booking fee added to what the client pays, kept in full by the agency (no act's share).
   // 0 means no default fee. Added to: EVENTS (weddings and private events, once per event) | ALL
-  bookingFeeMinor          Int     @default(0)
-  bookingFeeFor            String  @default("EVENTS")
+  bookingFeeMinor          Int       @default(0)
+  bookingFeeFor            String    @default("EVENTS")
   // VAT % put on the sale of every new booking, where it can still be changed. 0 means no VAT.
-  defaultVatPct            Float   @default(20)
+  defaultVatPct            Float     @default(20)
   // Only book acts who've signed up to Gigsaw (src/lib/book-signed-up.ts): a band's lead, or a solo act's login, has
   // made a password. An admin can approve an act to be booked before then, or book one anyway. New businesses start off.
-  bookOnlySignedUp         Boolean @default(false)
+  bookOnlySignedUp         Boolean   @default(false)
   // Automatic messages: switched off or reworded, by message, e.g. { "OFFER": { "subject": "…" } }.
-  messageTemplates         Json    @default("{}")
+  messageTemplates         Json      @default("{}")
   // Secret for the private link new acts use to join (/join/<token>). Null means no link yet.
-  joinToken                String? @unique
+  joinToken                String?   @unique
   // The self-billing agreement acts tick when they give their pay details. Blank: Gigsaw's own wording
   // (src/lib/self-billing.ts). {business} is the business's name.
-  selfBillingAgreementText String  @default("")
+  selfBillingAgreementText String    @default("")
   // The short note under the ways to pay on every wedding proposal. Blank: Gigsaw's own (src/lib/proposal-pay.ts).
-  payNote                  String  @default("")
+  payNote                  String    @default("")
   // The opening message at the top of every proposal ("Thank you for thinking of us…"). Blank: the default wording.
-  proposalWelcome          String  @default("")
+  proposalWelcome          String    @default("")
   // Where couples deliver a wedding balance paid in cash: on the proposal, the couple's page and the balance emails.
-  cashAddress              String  @default("")
+  cashAddress              String    @default("")
+  // Guided setup for a new business (src/lib/setup-guide.ts). setupGuideAt: switched on when the business was added
+  // (null for businesses set up before the guide, who never see it). The first-sign-in wizard is done (or skipped) at
+  // setupWizardDoneAt; the Getting started checklist is put away at setupClosedAt. setupSkipped: the optional steps
+  // they chose to skip, comma separated.
+  setupGuideAt             DateTime?
+  setupWizardDoneAt        DateTime?
+  setupClosedAt            DateTime?
+  setupSkipped             String    @default("")
   // The business's own bank account, for customers paying a deposit or balance by bank transfer: shown with a
   // reference on proposals, the emails asking for payment, the couple's page, pay links and invoices.
-  bankAccountName          String  @default("")
-  bankSortCode             String  @default("")
-  bankAccountNumber        String  @default("")
+  bankAccountName          String    @default("")
+  bankSortCode             String    @default("")
+  bankAccountNumber        String    @default("")
   // Reminders to artists: a weekly list of next week's gigs, and a nudge on the day.
-  weeklyReminders          Boolean @default(true)
-  weeklyReminderDay        Int     @default(7) // 1 = Monday ... 7 = Sunday
-  weeklyReminderTime       String  @default("18:00") // agency's local time
-  dayReminders             Boolean @default(true)
-  dayReminderTime          String  @default("12:00") // venue's local time
-  invoiceTerms             String  @default("Payment due within 14 days of invoice date.")
+  weeklyReminders          Boolean   @default(true)
+  weeklyReminderDay        Int       @default(7) // 1 = Monday ... 7 = Sunday
+  weeklyReminderTime       String    @default("18:00") // agency's local time
+  dayReminders             Boolean   @default(true)
+  dayReminderTime          String    @default("12:00") // venue's local time
+  invoiceTerms             String    @default("Payment due within 14 days of invoice date.")
   // The single contract wording from before contract types (ContractTemplate). Copied into a "Standard
   // contract" by the 20261219000000_contract_types migration; kept, but nothing reads it any more.
-  contractTerms            String  @default("")
+  contractTerms            String    @default("")
   // The agency's own signature on contracts: a drawn PNG (data URL), and who signs and as what.
-  signatureImage           String  @default("")
-  signatureName            String  @default("")
-  signatureRole            String  @default("")
+  signatureImage           String    @default("")
+  signatureName            String    @default("")
+  signatureRole            String    @default("")
   // The enquiry form for the business's own website (/enquire/<enquirySlug>). Off until switched on.
-  enquiryOn                Boolean @default(false)
-  enquirySlug              String? @unique
+  enquiryOn                Boolean   @default(false)
+  enquirySlug              String?   @unique
   // Which fields show, the thank-you message, who hears about new enquiries and the logo (src/lib/enquiries.ts).
-  enquiryForm              Json    @default("{}")
+  enquiryForm              Json      @default("{}")
   // Where the weekly pay run's records go (the week's invoices and payment list), and who hears it's ready to
   // check. Empty: the records go to the business email, and the Monday reminder to each admin.
-  accountsEmail            String  @default("")
+  accountsEmail            String    @default("")
   // Shared inboxes for team alerts: one for weddings and events (e.g. events@…), one for venue gigs (e.g. gigs@…).
-  eventsEmail              String  @default("")
-  gigsEmail                String  @default("")
+  eventsEmail              String    @default("")
+  gigsEmail                String    @default("")
   // Where each team alert goes, by context: the lead agent, the shared inbox, both or nobody (src/lib/team-alert-routing.ts),
   // e.g. { "ACCEPTED": { "EVENTS": "INBOX", "GIGS": "AGENT" } }. A cell not set follows the defaults: businesses from
   // before this setting (stored as {}) keep the lead agent for everything; new ones start with "_defaults": "SHARED",
   // which sends wedding and event alerts to the events inbox once it's set.
-  alertRouting             Json    @default("{\"_defaults\":\"SHARED\"}")
+  alertRouting             Json      @default("{\"_defaults\":\"SHARED\"}")
   // The weekly pay run's bank file: a bank's preset or the business's own layout (src/lib/bank-file.ts), e.g.
   // { "preset": "MONZO" } or { "preset": "CUSTOM", "custom": { "columns": [...], "header": true, ... } }.
-  bankFile                 Json    @default("{}")
+  bankFile                 Json      @default("{}")
   // When acts' self-billing invoices are made: SIGN_OFF (an admin signs off the week's gigs in the weekly pay run,
   // and that makes them) | AUTO (each one as soon as its gig is over). See src/lib/act-invoices.ts.
-  actInvoiceMode           String  @default("SIGN_OFF")
+  actInvoiceMode           String    @default("SIGN_OFF")
 }
 
 model User {

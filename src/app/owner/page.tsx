@@ -10,6 +10,7 @@ import { allPlans } from "@/lib/plan-store";
 import { findPlan } from "@/lib/plans";
 import { billingState } from "@/lib/subscription";
 import { usageForMonth } from "@/lib/usage";
+import { loadSetupProgress } from "@/lib/setup-guide";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,12 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
     allPlans(),
   ]);
   const unresolved = new Map(unresolvedRows.map((r) => [r.agencyId, r._count._all]));
+  // Setup progress for businesses still on their Getting started list, so anyone stuck can be chased.
+  const settingUp = await prisma.settings.findMany({
+    where: { agencyId: { in: agencies.map((a) => a.id) }, setupGuideAt: { not: null }, setupClosedAt: null },
+    select: { agencyId: true },
+  });
+  const setup = new Map(await Promise.all(settingUp.map(async (s) => [s.agencyId, await loadSetupProgress(s.agencyId)] as const)));
 
   // Revenue is grouped by currency so different currencies are never added together.
   const byCurrency = new Map<string, number>();
@@ -112,6 +119,12 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
                       {plan} · {a._count.users} user{a._count.users === 1 ? "" : "s"} · since{" "}
                       {a.createdAt.toLocaleDateString("en-GB", { month: "short", year: "numeric" })}
                       {unresolved.get(a.id) ? <span className="text-amber-700"> · {unresolved.get(a.id)} never confirmed</span> : null}
+                      {setup.get(a.id) && !setup.get(a.id)!.complete ? (
+                        <span className="text-volt-700" data-testid="owner-setup-progress">
+                          {" "}
+                          · Setting up: {setup.get(a.id)!.finished} of {setup.get(a.id)!.total}
+                        </span>
+                      ) : null}
                     </span>
                   </span>
                   <span className="hidden w-24 text-right sm:block">

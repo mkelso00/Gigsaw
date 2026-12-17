@@ -6,6 +6,7 @@ import { Icon } from "@/components/icons";
 
 /** The settings menu: one page each. Shown in the sidebar while in Settings. */
 export const SETTINGS_PAGES: { href: string; label: string; icon: string; hint: string }[] = [
+  { href: "/getting-started", label: "Getting started", icon: "sparkle", hint: "Your setup checklist: business details, acts, venues and your first booking" },
   { href: "/settings/general", label: "General", icon: "company", hint: "Business name, contact details, time zone and currency" },
   { href: "/settings/plan", label: "Plan", icon: "billing", hint: "Your Gigsaw plan and this month's bill" },
   { href: "/settings/users", label: "Internal users", icon: "contacts", hint: "Admins and agents who log in to make bookings" },
