@@ -138,7 +138,9 @@ export async function runReminders(now = new Date()) {
   let daily = 0;
 
   for (const agency of agencies) {
-    const s = agency.settings!;
+    // Settings load in a second query, so a business removed in between comes back without them. Skip it rather than stop everyone's reminders.
+    const s = agency.settings;
+    if (!s) continue;
     const agencyName = s.agencyName || agency.name;
     const base = { agencyId: agency.id, demo: false, status: { in: ON_STATUSES }, artist: { demo: false } };
 
