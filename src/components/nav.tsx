@@ -31,6 +31,7 @@ const SECTIONS: { title?: string; links: NavItem[] }[] = [
       { href: "/bookings", label: "Venue bookings", icon: "bookings" },
       { href: "/events", label: "Wedding bookings", icon: "heart" },
       { href: "/enquiries", label: "Leads & proposals", icon: "inbox", also: ["/quotes"] },
+      { href: "/time-off", label: "Team time off", icon: "sun" },
     ],
   },
   {

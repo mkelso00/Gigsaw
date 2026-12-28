@@ -2,6 +2,7 @@ import "server-only";
 import { awayLine, type AwayBlock } from "./availability";
 import { LIVE_STATUSES } from "./constants";
 import { prisma } from "./db";
+import { onDays } from "./multi-day";
 import { actTree } from "./people";
 import { addDaysToKey, localDateKey, zonedToUtc } from "./time";
 
@@ -52,9 +53,13 @@ export async function actHintsOn(agencyId: string, dateKey: string, timezone: st
         agencyId,
         artistId: { not: null },
         status: { in: LIVE_STATUSES },
-        arriveBy: { gte: zonedToUtc(addDaysToKey(dateKey, -1), "00:00", timezone), lt: zonedToUtc(addDaysToKey(dateKey, 2), "00:00", timezone) },
+        // That day, or a booking over several days that started earlier and is still going.
+        OR: [
+          { arriveBy: { gte: zonedToUtc(addDaysToKey(dateKey, -1), "00:00", timezone), lt: zonedToUtc(addDaysToKey(dateKey, 2), "00:00", timezone) } },
+          { lastDay: { gte: dateKey }, arriveBy: { lt: zonedToUtc(addDaysToKey(dateKey, 2), "00:00", timezone) } },
+        ],
       },
-      select: { artistId: true, arriveBy: true, timezone: true },
+      select: { artistId: true, arriveBy: true, timezone: true, lastDay: true },
     }),
   ]);
   const out = new Map<string, { hint: string; tone: "away" | "busy" }>();
@@ -64,7 +69,8 @@ export async function actHintsOn(agencyId: string, dateKey: string, timezone: st
     out.set(e.artistId, { hint: why ? `Away: ${why}` : "Away", tone: "away" });
   }
   for (const g of gigs) {
-    if (g.artistId && !out.has(g.artistId) && localDateKey(g.arriveBy, g.timezone) === dateKey) out.set(g.artistId, { hint: "Has a booking", tone: "busy" });
+    if (g.artistId && !out.has(g.artistId) && onDays(localDateKey(g.arriveBy, g.timezone), g.lastDay, dateKey))
+      out.set(g.artistId, { hint: "Has a booking", tone: "busy" });
   }
   return out;
 }

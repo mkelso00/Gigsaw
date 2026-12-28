@@ -1,3 +1,5 @@
+import { daysOf, gigDate } from "@/lib/multi-day";
+import { dayLabel } from "./day-label";
 import Link from "next/link";
 import { addEventAct } from "@/actions/events";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -50,7 +52,11 @@ export function ActsSection({
                         <ArtistDot colour={b.artist?.colour ?? "#a2a199"} />
                         {actName(b)}
                       </Link>
-                      <div className="pl-[18px] text-xs text-ink-500">{b.reference}</div>
+                      <div className="pl-[18px] text-xs text-ink-500">
+                        {b.reference}
+                        {/* Over several days: which day (or days) this act is on. */}
+                        {e.endDate && <span data-testid="event-act-days"> · {gigDate(b)}</span>}
+                      </div>
                     </td>
                     <td className="tabular-nums">{localTime(b.arriveBy, b.timezone)}</td>
                     <td className="tabular-nums">
@@ -104,6 +110,33 @@ export function ActsSection({
               <span className="label">VAT %</span>
               <input name="vatPct" inputMode="decimal" defaultValue={lastBooking?.vatPct || defaultVatPct || ""} placeholder="0" className="input" />
             </label>
+            {e.endDate && (
+              <>
+                <label>
+                  <span className="label">Day</span>
+                  <select name="day" defaultValue={e.date} className="input" data-testid="event-act-day">
+                    {daysOf(e.date, e.endDate).map((d, n) => (
+                      <option key={d} value={d}>
+                        Day {n + 1}: {dayLabel(d, { weekday: "short", day: "numeric", month: "short" })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="label">Until</span>
+                  <select name="lastDay" defaultValue="" className="input" data-testid="event-act-until">
+                    <option value="">Just that day</option>
+                    {daysOf(e.date, e.endDate)
+                      .slice(1)
+                      .map((d) => (
+                        <option key={d} value={d}>
+                          Through {dayLabel(d, { weekday: "short", day: "numeric", month: "short" })}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label>
               <span className="label">Arrive</span>
               <input name="arriveTime" type="time" className="input" />

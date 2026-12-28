@@ -16,6 +16,7 @@ export function snapshotOf(b: Booking & { venue: Pick<Venue, "name"> | null }): 
     soundcheckAt: b.soundcheckAt,
     setStart: b.setStart,
     setEnd: b.setEnd,
+    lastDay: b.lastDay,
     venueName: b.venue?.name ?? null,
     artistFeeMinor: dealBreakdown(b).artistMinor,
     currency: b.currency,

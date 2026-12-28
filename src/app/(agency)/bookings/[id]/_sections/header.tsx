@@ -7,6 +7,7 @@ import { ArtistDot, PageHeader, StatusBadge } from "@/components/ui";
 import { eventTypeLabel, actName } from "@/lib/constants";
 import { formatDate, localDateKey, localTime, formatMinutes } from "@/lib/time";
 import type { BookingPageData, BookingView } from "../_data";
+import { gigDate } from "@/lib/multi-day";
 
 export function BookingHeader({ booking }: { booking: BookingView }) {
   const tz = booking.timezone;
@@ -23,7 +24,7 @@ export function BookingHeader({ booking }: { booking: BookingView }) {
       }
       subtitle={
         <>
-          {booking.reference} · {eventTypeLabel(booking.eventType)} · {formatDate(booking.arriveBy, tz)}
+          {booking.reference} · {eventTypeLabel(booking.eventType)} · {gigDate(booking)}
           {booking.venue ? ` · ${booking.venue.name}${booking.venue.city ? `, ${booking.venue.city}` : ""}` : ""}
           {booking.event ? (
             <>

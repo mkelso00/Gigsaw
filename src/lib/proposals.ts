@@ -6,6 +6,7 @@
 // sale (fee) and a cost (the act's fee) on a sale-and-cost deal, its own VAT, and the agency's
 // booking fee on the first line only. So a proposal's totals are exactly what the event will show.
 
+import { daysText, readLastDay } from "./multi-day";
 import { FormError } from "./forms";
 import { dealBreakdown, toMinor, type DealBreakdown, type DealInput } from "./money";
 import { addDaysToKey } from "./time";
@@ -215,6 +216,8 @@ export type ProposalLineInput = {
   artistId: string | null;
   description: string;
   date: string;
+  /** The last day, for a line over several days at one price. Blank: just `date`. */
+  endDate: string;
   arriveTime: string;
   startTime: string;
   endTime: string;
@@ -230,6 +233,7 @@ export type ProposalLineDraft = {
   artistId: string;
   description: string;
   date: string;
+  endDate: string;
   arriveTime: string;
   startTime: string;
   endTime: string;
@@ -294,6 +298,13 @@ export function parseProposalLines(raw: string, currency: string, own: { artistI
     const n = list.length > 1 ? ` on line ${i + 1}` : "";
     const date = text(r.date, 10);
     if (!DATE.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw new FormError(`Choose the date${n}`);
+    const lastRaw = text(r.endDate, 10);
+    let endDate = "";
+    try {
+      endDate = readLastDay(date, lastRaw) ?? "";
+    } catch (e) {
+      throw new FormError(`${(e as Error).message}${n}`);
+    }
     const startTime = text(r.startTime, 5);
     if (!TIME.test(startTime)) throw new FormError(`Enter the start time${n}, like 19:30`);
     const arriveTime = text(r.arriveTime, 5);
@@ -312,6 +323,7 @@ export function parseProposalLines(raw: string, currency: string, own: { artistI
       artistId: artistId && own.artistIds.has(artistId) ? artistId : null,
       description: text(r.description, 120),
       date,
+      endDate,
       arriveTime,
       startTime,
       endTime,
@@ -343,7 +355,12 @@ export function lineTitle(l: { description: string; artist: { name: string } | n
   return l.description ? `${l.description}: ${act}` : act;
 }
 
-/** "19:30 to 23:30", or "From 19:30". */
+/** A line's day, or its days when it runs over several: "Sat 4 Jul 2027" or "3–4 Jul 2027 (2 days)". */
+export function lineDays(l: { date: string; endDate?: string }, formatDay: (key: string) => string) {
+  return l.endDate && l.endDate > l.date ? daysText(l.date, l.endDate) : formatDay(l.date);
+}
+
+/** "19:30 to 23:30", or "From 19:30". Over several days they're for each day. */
 export function lineTimes(l: { startTime: string; endTime: string }) {
   return l.endTime ? `${l.startTime} to ${l.endTime}` : `From ${l.startTime}`;
 }

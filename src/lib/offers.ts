@@ -9,7 +9,8 @@ import { onConfirmed } from "./confirmations";
 import { answerClaimWhere } from "./offer-links";
 import { bookingContext, teamRecipients } from "./team-alerts";
 import { groupByRecipient, recipientsForGigs } from "./people";
-import { formatDate, localTime } from "./time";
+import { localTime } from "./time";
+import { gigDate } from "./multi-day";
 
 // Offering gigs to acts. Setting a gig to "Awaiting confirmation" sends the act (or each of its
 // members) a message with a private link where they accept or decline, no login needed.
@@ -24,7 +25,7 @@ const offerInclude = {
 } as const;
 
 const when = (b: { arriveBy: Date; setStart: Date; setEnd: Date | null; timezone: string }) =>
-  `${formatDate(b.arriveBy, b.timezone)}, on ${localTime(b.setStart, b.timezone)}${b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""} (arrive ${localTime(b.arriveBy, b.timezone)})`;
+  `${gigDate(b)}, on ${localTime(b.setStart, b.timezone)}${b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""} (arrive ${localTime(b.arriveBy, b.timezone)})`;
 
 /**
  * Send offers for these gigs (those awaiting confirmation with an act). Each person gets one
@@ -59,15 +60,14 @@ export async function sendOffers(bookingIds: string[]) {
     const agencyName = first.agency.settings?.agencyName || first.agency.name;
     const link = `${appUrl()}/o/${first.offerToken}`;
     const n = list.length;
-    const title =
-      n === 1 ? `Booking offer: ${first.venue?.name ?? "a booking"}, ${formatDate(first.arriveBy, first.timezone)}` : `${n} booking offers from ${agencyName}`;
+    const title = n === 1 ? `Booking offer: ${first.venue?.name ?? "a booking"}, ${gigDate(first)}` : `${n} booking offers from ${agencyName}`;
     const base = { kind: "BOOKING_CHANGE" as const, agencyId: first.agencyId, bookingId: n === 1 ? first.id : null };
     const named = r.isMember || new Set(list.map((g) => g.artistId)).size > 1;
     const t = messageFor(first.agency.settings?.messageTemplates, "OFFER", {
       first_name: r.firstName,
       act: first.artist?.name,
       venue: first.venue?.name ?? "a booking",
-      date: formatDate(first.arriveBy, first.timezone),
+      date: gigDate(first),
       time: localTime(first.arriveBy, first.timezone),
       business: agencyName,
     });
@@ -95,7 +95,7 @@ export async function sendOffers(bookingIds: string[]) {
           rows: list.map((g) => {
             const fee = r.standIn ? 0 : dealBreakdown(g).artistMinor;
             return [
-              formatDate(g.arriveBy, g.timezone),
+              gigDate(g),
               `${named ? `${g.artist!.name} at ` : ""}${g.venue?.name ?? "Venue to be confirmed"}${g.venue?.city ? `, ${g.venue.city}` : ""}\n${when(g)}${fee > 0 ? `\nFee: ${formatMoney(fee, g.currency)}` : ""}`,
             ] as [string, string];
           }),
@@ -110,7 +110,7 @@ export async function sendOffers(bookingIds: string[]) {
         to: r.phone,
         text: t.text
           ? `${t.text} ${link}`
-          : `${agencyName}: ${n === 1 ? `booking offer, ${first.venue?.name ?? ""} ${formatDate(first.arriveBy, first.timezone)}` : `${n} booking offers`}. Accept or decline: ${link}`,
+          : `${agencyName}: ${n === 1 ? `booking offer, ${first.venue?.name ?? ""} ${gigDate(first)}` : `${n} booking offers`}. Accept or decline: ${link}`,
       });
     }
   }
@@ -147,7 +147,7 @@ export async function answerOffer(bookingId: string, answer: "ACCEPTED" | "DECLI
   if (answer === "ACCEPTED") await onConfirmed(b.id);
   const agencyName = b.agency.settings?.agencyName || b.agency.name;
   const accepted = answer === "ACCEPTED";
-  const subject = `${b.artist.name} ${accepted ? "accepted" : "declined"}: ${b.venue?.name ?? "booking"}, ${formatDate(b.arriveBy, b.timezone)}`;
+  const subject = `${b.artist.name} ${accepted ? "accepted" : "declined"}: ${b.venue?.name ?? "booking"}, ${gigDate(b)}`;
   // Settings, Notifications says who hears: the lead agent (unless they've turned it off; with no agent, the
   // business email), the events or gigs inbox, both or nobody.
   const kind = accepted ? "ACCEPTED" : "DECLINED";

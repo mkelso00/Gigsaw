@@ -23,6 +23,7 @@ import { getSettings, prisma } from "@/lib/db";
 import { dealBreakdown, formatMoney } from "@/lib/money";
 import { addDaysToKey, formatDate, localDateKey, localTime } from "@/lib/time";
 import { actName, ACT_VISIBLE } from "@/lib/constants";
+import { gigDate } from "@/lib/multi-day";
 
 export const dynamic = "force-dynamic";
 
@@ -177,7 +178,7 @@ export default async function ArtistHome({ searchParams }: { searchParams: Promi
                         {b.eventName ? <span className="font-normal text-ink-400"> · {b.eventName}</span> : null}
                       </div>
                       <div className="text-sm text-ink-400">
-                        {formatDate(b.arriveBy, b.timezone)} · on {localTime(b.setStart, b.timezone)}
+                        {gigDate(b)} · on {localTime(b.setStart, b.timezone)}
                         {b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""}
                         {manyActs ? ` · ${actName(b)}` : ""}
                       </div>
@@ -203,7 +204,7 @@ export default async function ArtistHome({ searchParams }: { searchParams: Promi
               {next.b.eventName ? <span className="font-normal text-ink-400"> · {next.b.eventName}</span> : null}
             </div>
             <div className="mt-1 text-ink-400">
-              {formatDate(next.b.arriveBy, next.b.timezone)}
+              {gigDate(next.b)}
               {next.b.venue?.city ? ` · ${next.b.venue.city}` : ""}
             </div>
             <div className="mt-5 grid grid-cols-3 gap-2">
@@ -244,7 +245,7 @@ export default async function ArtistHome({ searchParams }: { searchParams: Promi
                     </div>
                     <div className="text-xs text-ink-400">
                       {manyActs ? `${actName(b)} · ` : ""}
-                      {formatDate(b.arriveBy, b.timezone)} · arrive by {localTime(b.arriveBy, b.timezone)}
+                      {gigDate(b)} · arrive by {localTime(b.arriveBy, b.timezone)}
                     </div>
                   </div>
                   <StatusBadge status={b.status} />
@@ -334,7 +335,7 @@ export default async function ArtistHome({ searchParams }: { searchParams: Promi
                       {b.eventName ? <span className="font-normal text-ink-400"> · {b.eventName}</span> : null}
                       {manyActs ? <span className="font-normal text-ink-400"> · {actName(b)}</span> : null}
                     </div>
-                    <div className="text-xs text-ink-400">{formatDate(b.arriveBy, b.timezone)}</div>
+                    <div className="text-xs text-ink-400">{gigDate(b)}</div>
                   </div>
                   <ArrivalBadge state={a.state} />
                 </Link>

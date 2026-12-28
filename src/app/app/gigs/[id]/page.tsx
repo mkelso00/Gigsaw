@@ -16,6 +16,7 @@ import { dealBreakdown, formatMoney } from "@/lib/money";
 import { invoiceWhereForLogin } from "@/lib/act-invoices";
 import { ownShareMinor, SHARE_SELECT } from "@/lib/pay-split";
 import { formatDate, localTime, zoneLabel } from "@/lib/time";
+import { gigDate } from "@/lib/multi-day";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,7 @@ export default async function ArtistGigPage({ params }: { params: Promise<{ id: 
         </div>
         <h1 className="mt-3 text-[28px] leading-tight font-semibold tracking-tight">{v?.name ?? "Venue to be confirmed"}</h1>
         <p className="mt-1 text-ink-400">
-          {formatDate(b.arriveBy, tz)} · {eventTypeLabel(b.eventType)}
+          {gigDate(b)} · {eventTypeLabel(b.eventType)}
           {b.eventName ? ` · ${b.eventName}` : ""}
         </p>
         {standingIn && (

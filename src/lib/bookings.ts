@@ -9,6 +9,7 @@ import { isEmail } from "./messaging";
 import { personName } from "./person-name";
 import { toMinor } from "./money";
 import { queueCalendarSync } from "./calendar-sync/queue";
+import { readLastDay } from "./multi-day";
 import { buildSchedule } from "./schedule";
 import { isValidTimeZone, localDateKey, minutesBefore, zonedToUtc } from "./time";
 
@@ -182,11 +183,13 @@ export async function parseBookingForm(form: FormData, settings: Settings, agenc
   const arriveTime = str(form, "arriveTime") || minutesBefore(setStartTime, 30);
   const soundcheckTime = str(form, "soundcheckTime");
   const setEndTime = str(form, "setEndTime");
+  const lastDay = readLastDay(date, str(form, "lastDay"));
 
   const { arriveBy, soundcheckAt, setStart, setEnd } = buildSchedule(
     date,
     { arrive: arriveTime, soundcheck: soundcheckTime, setStart: setStartTime, setEnd: setEndTime },
     timezone,
+    lastDay,
   );
   if (setEnd && setEnd.getTime() === setStart.getTime()) throw new FormError("Set end must be after set start");
 
@@ -234,6 +237,7 @@ export async function parseBookingForm(form: FormData, settings: Settings, agenc
     soundcheckAt,
     setStart,
     setEnd,
+    lastDay,
     currency,
     feeMinor,
     artistFeeMinor: dealType === "BUY_SELL" ? artistFeeMinor : null,

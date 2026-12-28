@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestAgency, describeDb, removeTestAgency } from "./helpers/db";
-import { balanceDueDate } from "@/lib/event-plan";
+import { balanceDueDate, JOURNEY_LIVE } from "@/lib/event-plan";
 
 // The wedding journey's scheduled emails (src/lib/events.ts runEventMessages): 6 months, 3 months, 4 weeks,
 // 1 week and after, the coordinator's notices, secured weddings only, late bookings, and Send now.
@@ -318,13 +318,19 @@ describeDb("the wedding journey's scheduled emails (database)", () => {
   });
 
   it("weddings made before the schedule started but secured after it get the stage that's live now", async () => {
+    // The rule is about the weeks just after the start, so run as if it's 12 days after it: whole days back from now,
+    // keeping the time of day (office hours in the test's time zone). Counted from today, the dates would drift out of it.
+    const DAY = 86_400_000;
+    const back = Math.round((Date.now() - (JOURNEY_LIVE.getTime() + 12 * DAY)) / DAY);
+    const then = new Date(Date.now() - back * DAY);
     // Made at enquiry time before the start, booked (through the gate) since: new to the schedule.
-    const late = await wedding(150);
+    const late = await wedding(150 - back);
     await prisma.event.update({ where: { id: late.e.id }, data: { createdAt: new Date("2026-10-01T10:00:00Z") } });
     // Made and booked before the start (no gate row, a Confirmed gig): it was part-way through this stage then.
-    const old = await wedding(151, { secured: false });
+    const old = await wedding(151 - back, { secured: false });
     await prisma.event.update({ where: { id: old.e.id }, data: { createdAt: new Date("2026-10-01T10:00:00Z") } });
-    await run();
+    state.sent = [];
+    await ev.runEventMessages(then);
     expect(to(late.coupleEmail).map((m) => m.subject)).toEqual([`${late.e.name}: a few details from you`]);
     expect(await claims(late.e.id)).toEqual(["PLANNER_REQUEST", "TEAM_SIX_MONTHS"]);
     expect(to(old.coupleEmail)).toHaveLength(0);

@@ -15,7 +15,7 @@ import { formatMoney } from "@/lib/money";
 import { linePlace, proposalActsNotSignedUp, proposalInclude, proposalUrl, readyToSend } from "@/lib/proposal-server";
 import { bookAnywayTitle, bookingRefusal } from "@/lib/book-signed-up";
 import { BALANCE_OPTION_STAFF, balancePlan, chosenOption, payChoices, proposalDeposit } from "@/lib/proposal-pay";
-import { canEdit, canNewVersion, canResend, canSend, canWithdraw, effectiveStatus, lineTimes, proposalRef, proposalTotals } from "@/lib/proposals";
+import { canEdit, canNewVersion, canResend, canSend, canWithdraw, effectiveStatus, lineDays, lineTimes, proposalRef, proposalTotals } from "@/lib/proposals";
 import { formatDateTime, localDateKey } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Proposal" };
@@ -134,7 +134,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
       {isNew && (
         <p className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950" data-testid="new-accepted">
           <span className="font-semibold">Just accepted, {when(q.answeredAt!)}.</span> Next:{" "}
-          {q.event ? "open the wedding below to check the acts are confirmed and the deposit is on its way." : "check the acts are confirmed and the deposit is on its way."}
+          {q.event
+            ? "open the wedding below to check the acts are confirmed and the deposit is on its way."
+            : "check the acts are confirmed and the deposit is on its way."}
         </p>
       )}
       {status === "ACCEPTED" && (
@@ -281,7 +283,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                             )}
                           </td>
                           <td className="whitespace-nowrap">
-                            {l.date ? formatDay(l.date) : "No date"}
+                            {l.date ? lineDays(l, formatDay) : "No date"}
                             <div className="text-xs text-ink-500 tabular-nums">
                               {l.arriveTime ? `Arrive ${l.arriveTime} · ` : ""}
                               {l.startTime ? lineTimes(l) : "No time"}

@@ -80,6 +80,7 @@ export default async function EditProposalPage({ params }: { params: Promise<{ i
           artistId: l.artistId ?? "",
           description: l.description,
           date: l.date,
+          endDate: l.endDate,
           arriveTime: l.arriveTime,
           startTime: l.startTime,
           endTime: l.endTime,

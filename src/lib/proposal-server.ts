@@ -21,6 +21,7 @@ import {
   canSend,
   eventKindFor,
   lineFee,
+  lineDays,
   lineTimes,
   lineTitle,
   nextProposalNumber,
@@ -242,6 +243,7 @@ export async function newProposalVersion(user: { id: string; agencyId: string; h
             artistId: l.artistId,
             description: l.description,
             date: l.date,
+            endDate: l.endDate,
             arriveTime: l.arriveTime,
             startTime: l.startTime,
             endTime: l.endTime,
@@ -388,7 +390,7 @@ export async function publishProposal(user: GateUser, proposalId: string, opts: 
       sentTo: "",
       token,
       tokenExpiresAt: tokenExpiry(
-        q.lines.map((l) => l.date),
+        q.lines.map((l) => l.endDate || l.date),
         q.validUntil,
       ),
     },
@@ -428,7 +430,7 @@ export async function sendProposal(user: GateUser & { email: string }, proposalI
         sentTo: email,
         token,
         tokenExpiresAt: tokenExpiry(
-          q.lines.map((l) => l.date),
+          q.lines.map((l) => l.endDate || l.date),
           q.validUntil,
         ),
       },
@@ -478,7 +480,7 @@ export async function sendProposal(user: GateUser & { email: string }, proposalI
             [
               lineTitle(l),
               // A wedding the couple choose on leads with its deposit and balance, not each act's price.
-              `${formatDay(l.date)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}${choose ? "" : `\n${m(t.lines[i].grossMinor)}`}`,
+              `${lineDays(l, formatDay)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}${choose ? "" : `\n${m(t.lines[i].grossMinor)}`}`,
             ] as [string, string],
         ),
         ...teaserRows(q),
@@ -539,6 +541,12 @@ export async function acceptProposal(token: string, answer: ProposalAnswer) {
         const kind = eventKindFor(q.eventType);
         const first = q.lines[0];
         const date = q.lines.map((l) => l.date).sort()[0];
+        // Over several days (a line that runs on, or lines on different days): the event's last day too.
+        const last = q.lines
+          .map((l) => l.endDate || l.date)
+          .sort()
+          .at(-1)!;
+        const endDate = last > date ? last : null;
         const where = { venueId: first.venueId, venueText: first.venueId ? "" : first.place };
         // The enquiry's own wedding, if it made one and it's still there; otherwise a new one.
         const existing = q.enquiry?.eventId
@@ -552,6 +560,7 @@ export async function acceptProposal(token: string, answer: ProposalAnswer) {
                 name: q.title,
                 type: kind,
                 date,
+                endDate,
                 customerId: q.contactId,
                 ...where,
                 agentId: existing.agentId ?? q.agentId,
@@ -566,6 +575,7 @@ export async function acceptProposal(token: string, answer: ProposalAnswer) {
                 name: q.title,
                 type: kind,
                 date,
+                endDate,
                 timezone: q.timezone,
                 customerId: q.contactId,
                 ...where,
@@ -597,7 +607,12 @@ export async function acceptProposal(token: string, answer: ProposalAnswer) {
         const made: { id: string; reference: string; status: string }[] = [];
         for (const [i, l] of q.lines.entries()) {
           const tz = l.venue?.timezone ?? q.timezone;
-          const schedule = buildSchedule(l.date, { arrive: l.arriveTime || l.startTime, setStart: l.startTime, setEnd: l.endTime || null }, tz);
+          const schedule = buildSchedule(
+            l.date,
+            { arrive: l.arriveTime || l.startTime, setStart: l.startTime, setEnd: l.endTime || null },
+            tz,
+            l.endDate || null,
+          );
           const status = held ? "HOLD" : l.artistId ? "CONFIRMED" : "PENDING";
           const elsewhere = !l.venueId && l.place && l.place !== where.venueText ? `Where: ${l.place}` : "";
           const b = await tx.booking.create({
@@ -605,6 +620,7 @@ export async function acceptProposal(token: string, answer: ProposalAnswer) {
               agencyId: q.agencyId,
               reference: referenceAfter(highest, i + 1),
               ...schedule,
+              lastDay: l.endDate || null,
               eventId: event.id,
               artistId: l.artistId,
               venueId: l.venueId,
@@ -843,7 +859,7 @@ async function tellCustomerHeld(q: FullProposal) {
         `Hi ${name}, thank you for accepting your proposal for ${q.title} on ${formatDay(firstDate)}. Your date is held for you. The next step is your deposit of ${deposit}${by}: once it's in, you're booked and we'll confirm everything with you.`,
       rows: [
         ...q.lines.map(
-          (l) => [lineTitle(l), `${formatDay(l.date)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}`] as [string, string],
+          (l) => [lineTitle(l), `${lineDays(l, formatDay)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}`] as [string, string],
         ),
         ...(chosen
           ? moneyRows(q, { chosen: true })
@@ -974,7 +990,7 @@ async function tellCustomerBooked(q: FullProposal) {
       intro: w.intro ?? `Hi ${name}, thank you for accepting your proposal. Here's what's booked with ${brand}:`,
       rows: [
         ...q.lines.map(
-          (l) => [lineTitle(l), `${formatDay(l.date)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}`] as [string, string],
+          (l) => [lineTitle(l), `${lineDays(l, formatDay)}, ${lineTimes(l).toLowerCase()}${linePlace(l) ? `\n${linePlace(l)}` : ""}`] as [string, string],
         ),
         ["Total", m(t.totalMinor)],
         ...(q.depositMinor ? ([["Deposit", `${m(q.depositMinor)}${q.depositDue ? `, due by ${formatDay(q.depositDue)}` : ""}`]] as [string, string][]) : []),

@@ -190,6 +190,7 @@ describe("checking the editor's lines", () => {
         artistId: "act1",
         description: "Evening band",
         date: "2027-06-12",
+        endDate: "",
         arriveTime: "18:00",
         startTime: "19:30",
         endTime: "23:30",

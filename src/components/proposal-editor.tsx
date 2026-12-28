@@ -125,6 +125,7 @@ export function ProposalEditor({
           artistId: "",
           description: "",
           date: last?.date || defaultDate,
+          endDate: "",
           arriveTime: "",
           startTime: "",
           endTime: "",
@@ -235,7 +236,7 @@ export function ProposalEditor({
                       aria-label={`What they do, line ${i + 1}`}
                     />
                   </label>
-                  <label className="block lg:col-span-2">
+                  <label className="block">
                     <span className="label">Date</span>
                     <input
                       type="date"
@@ -243,6 +244,18 @@ export function ProposalEditor({
                       onChange={(e) => set(l.key, { date: e.target.value })}
                       className="input"
                       aria-label={`Date, line ${i + 1}`}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="label">Last day</span>
+                    <input
+                      type="date"
+                      value={l.endDate}
+                      min={l.date || undefined}
+                      onChange={(e) => set(l.key, { endDate: e.target.value })}
+                      className="input"
+                      title="Optional: for one price over several days. Or add a line for each day."
+                      aria-label={`Last day (optional), line ${i + 1}`}
                     />
                   </label>
                   <label className="block">
@@ -275,7 +288,6 @@ export function ProposalEditor({
                       aria-label={`Finish, line ${i + 1}`}
                     />
                   </label>
-                  <div className="hidden lg:block" />
                   <div className="lg:col-span-3">
                     <label htmlFor={`venue-${l.key}`} className="label">
                       Venue

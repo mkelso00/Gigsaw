@@ -9,6 +9,7 @@ type Values = {
   name?: string;
   type?: string;
   date?: string;
+  endDate?: string | null;
   customerId?: string | null;
   venueId?: string | null;
   venueText?: string;
@@ -59,6 +60,11 @@ export function EventForm({
       <label>
         <span className="label">Date</span>
         <input name="date" type="date" required defaultValue={values.date} className="input" />
+      </label>
+      <label>
+        <span className="label">Last day (optional)</span>
+        <input name="endDate" type="date" defaultValue={values.endDate ?? ""} className="input" />
+        <span className="hint">For an event over several days</span>
       </label>
       <label className="sm:col-span-2">
         <span className="label">Lead agent</span>

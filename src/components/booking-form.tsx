@@ -174,13 +174,16 @@ export function BookingForm({
         <div>
           <h2 className="section-title">Times</h2>
           <p className="text-sm text-slate-500">
-            Use the venue&apos;s local time. A finish after midnight rolls into the next day by itself. Leave <strong>arrive by</strong> empty and it&apos;s 30
-            minutes before the start; arrival tracking measures against it.
+            Use the venue&apos;s local time. A finish after midnight rolls into the next day by itself. For a booking over several days, add the last day: the
+            times are for each day. Leave <strong>arrive by</strong> empty and it&apos;s 30 minutes before the start; arrival tracking measures against it.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          <Field label="Date" className="sm:col-span-1 lg:col-span-2">
+          <Field label="Date">
             <input type="date" name="date" required defaultValue={booking ? localDateKey(booking.arriveBy, tz) : defaults.date} className="input" />
+          </Field>
+          <Field label="Last day (optional)" hint="Over several days, e.g. a weekend festival">
+            <input type="date" name="lastDay" defaultValue={booking?.lastDay ?? ""} className="input" />
           </Field>
           <Field label="Start">
             <input type="time" name="setStartTime" required defaultValue={t(booking?.setStart) || defaults.setStartTime || "20:00"} className="input" />

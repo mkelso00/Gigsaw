@@ -6,7 +6,8 @@ import { dealBreakdown, formatMoney } from "./money";
 import { messageFor } from "./message-templates";
 import { recipientsForGigs } from "./people";
 import { CUSTOMER_EVENT_TYPES } from "./team-alert-routing";
-import { formatDate, localTime } from "./time";
+import { localTime } from "./time";
+import { gigDate } from "./multi-day";
 
 // When a gig becomes Confirmed (the act accepted the offer, or the agent confirmed it):
 //  - the act is told it's booked and in their calendar, with their own fee
@@ -41,12 +42,12 @@ export async function onConfirmed(bookingId: string) {
   const gigVars = {
     act: b.artist.name,
     venue: b.venue?.name ?? b.event?.name ?? "the venue",
-    date: formatDate(b.arriveBy, b.timezone),
+    date: gigDate(b),
     time: localTime(b.arriveBy, b.timezone),
     business: agencyName,
   };
   const actOn = messageFor(templates, "BOOKED", gigVars).on;
-  const title = `You're booked: ${b.venue?.name ?? b.event?.name ?? "booking"}, ${formatDate(b.arriveBy, b.timezone)}`;
+  const title = `You're booked: ${b.venue?.name ?? b.event?.name ?? "booking"}, ${gigDate(b)}`;
   for (const r of actOn ? ((await recipientsForGigs([b])).get(b.id) ?? []) : []) {
     const t = messageFor(templates, "BOOKED", { ...gigVars, first_name: r.firstName });
     const link = r.userId ? `${appUrl()}/app/gigs/${b.id}` : null;
@@ -71,7 +72,7 @@ export async function onConfirmed(bookingId: string) {
           rows: [
             ...(r.isMember ? ([["Act", b.artist.name]] as [string, string][]) : []),
             ["Where", where],
-            ["Date", formatDate(b.arriveBy, b.timezone)],
+            ["Date", gigDate(b)],
             ["Arrive by", localTime(b.arriveBy, b.timezone)],
             ["On", times],
             ...(fee > 0 && !r.standIn ? ([["Fee", formatMoney(fee, b.currency)]] as [string, string][]) : []),
@@ -113,7 +114,7 @@ export async function onConfirmed(bookingId: string) {
       title: `${b.artist.name} is confirmed`,
       intro: c.intro ?? `Hi ${to.firstName}, good news: ${b.artist.name} is confirmed for ${occasion}. Everything's booked in.`,
       rows: [
-        ["Date", formatDate(b.arriveBy, b.timezone)],
+        ["Date", gigDate(b)],
         ["Where", where],
         ["Performing", times],
       ],
@@ -164,7 +165,7 @@ async function tellCustomerEventConfirmed(eventId: string) {
   const c = messageFor(s?.messageTemplates, "CUSTOMER_CONFIRMED", {
     act: actList,
     event: e.name,
-    date: formatDate(first0.arriveBy, first0.timezone),
+    date: gigDate(first0),
     first_name: first,
     business: agencyName,
   });
@@ -183,7 +184,7 @@ async function tellCustomerEventConfirmed(eventId: string) {
         c.intro ??
         `Hi ${first}, good news: ${acts.length > 1 ? `everyone is confirmed for ${e.name}` : `${actList} is confirmed for ${e.name}`}. Here's your booking with us:`,
       rows: [
-        ["Date", formatDate(first0.arriveBy, first0.timezone)],
+        ["Date", gigDate(first0)],
         ["Where", where],
         ...e.bookings.map(
           (x) => [x.artist!.name, `${localTime(x.setStart, x.timezone)}${x.setEnd ? `–${localTime(x.setEnd, x.timezone)}` : ""}`] as [string, string],

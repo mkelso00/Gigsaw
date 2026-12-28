@@ -1,3 +1,4 @@
+import { daysText } from "@/lib/multi-day";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Empty, PageHeader } from "@/components/ui";
@@ -112,7 +113,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </td>
                   )}
                   <td className="whitespace-nowrap">
-                    <div className="font-medium">{dayLabel(e.date)}</div>
+                    <div className="font-medium">{e.endDate ? daysText(e.date, e.endDate) : dayLabel(e.date)}</div>
                     <div className="text-xs text-ink-500">{TYPE[e.type] ?? "Event"}</div>
                   </td>
                   <td>

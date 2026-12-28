@@ -4,7 +4,8 @@ import { OfferButtons } from "@/components/offer-buttons";
 import { prisma } from "@/lib/db";
 import { dealBreakdown, formatMoney } from "@/lib/money";
 import { offerIsBound, offerState, openOffersWhere, type OfferState } from "@/lib/offer-links";
-import { formatDate, localTime } from "@/lib/time";
+import { localTime } from "@/lib/time";
+import { gigDate } from "@/lib/multi-day";
 
 // A gig offer for an act: a private link (no login) to accept or decline. Lists any other open
 // offers for the same act too. Shows the act's own fee only. The link only works for the act it
@@ -112,7 +113,7 @@ export default async function OfferPage({ params }: { params: Promise<{ token: s
                 <dl className="mt-4 grid grid-cols-3 gap-2 text-sm">
                   <div>
                     <dt className="text-xs text-ink-500">Date</dt>
-                    <dd className="font-medium">{formatDate(o.arriveBy, o.timezone)}</dd>
+                    <dd className="font-medium">{gigDate(o)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-ink-500">Arrive by</dt>

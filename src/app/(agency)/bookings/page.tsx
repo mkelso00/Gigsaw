@@ -11,7 +11,8 @@ import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, EVENT_TYPES, EVENT_TYPE_LABELS
 import { getSettings, prisma } from "@/lib/db";
 import { unresolvedPastWhere } from "@/lib/billing";
 import { formatMoney } from "@/lib/money";
-import { formatDate, localTime } from "@/lib/time";
+import { localTime } from "@/lib/time";
+import { gigDate } from "@/lib/multi-day";
 
 export const metadata: Metadata = { title: "Venue bookings" };
 
@@ -312,7 +313,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     </td>
                     <td className="whitespace-nowrap">
                       <Link href={`/bookings/${b.id}`} className="link">
-                        {formatDate(b.arriveBy, b.timezone)}
+                        {gigDate(b)}
                       </Link>
                       <div className="text-xs text-slate-500">
                         {b.reference} · on stage {localTime(b.setStart, b.timezone)}

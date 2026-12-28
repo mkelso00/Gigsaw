@@ -27,7 +27,7 @@ import {
   proposalDeposit,
   type BalancePlan,
 } from "@/lib/proposal-pay";
-import { answerProblem, effectiveStatus, lineTimes, looksLikeProposalToken, proposalRef, proposalTotals, tokenOpens } from "@/lib/proposals";
+import { answerProblem, effectiveStatus, lineDays, lineTimes, looksLikeProposalToken, proposalRef, proposalTotals, tokenOpens } from "@/lib/proposals";
 import { formatDateTime, localDateKey } from "@/lib/time";
 import { RenderStamp } from "@/components/render-stamp";
 import { BrandMark } from "@/components/brand-mark";
@@ -252,7 +252,7 @@ export default async function CustomerProposalPage({ params }: { params: Promise
                 {l.description && <div className="font-mono text-[10.5px] tracking-[0.12em] text-ink-500 uppercase">{l.description}</div>}
                 <div className="mt-0.5 font-semibold">{l.artist?.name ?? "Act to be confirmed"}</div>
                 <div className="mt-1 text-sm text-ink-600">
-                  {formatDay(l.date)} · {lineTimes(l)}
+                  {lineDays(l, formatDay)} · {lineTimes(l)}
                 </div>
                 {linePlace(l) && <div className="text-sm text-ink-600">{linePlace(l)}</div>}
               </div>

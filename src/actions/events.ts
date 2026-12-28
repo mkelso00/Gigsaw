@@ -1,5 +1,6 @@
 "use server";
 
+import { daysOf, readLastDay } from "@/lib/multi-day";
 import type { Prisma } from "@prisma/client";
 import { receiptQuietly } from "@/lib/receipts";
 import { secureEventQuietly } from "@/lib/secure-event";
@@ -54,6 +55,7 @@ function money(form: FormData, key: string, currency: string, label: string) {
 async function eventBasics(user: AgencyUser, form: FormData) {
   const date = str(form, "date");
   if (!isDateKey(date)) throw new FormError("Choose the date");
+  const endDate = readLastDay(date, str(form, "endDate"));
   const type = oneOf(str(form, "type"), EVENT_KINDS, "WEDDING");
   let customerId = optStr(form, "customerId");
   if (customerId && !(await prisma.contact.findFirst({ where: { id: customerId, agencyId: user.agencyId }, select: { id: true } }))) customerId = null;
@@ -84,6 +86,7 @@ async function eventBasics(user: AgencyUser, form: FormData) {
     name,
     type,
     date,
+    endDate,
     customerId,
     venueId: venue?.id ?? null,
     venueText: venue ? "" : str(form, "venueText"),
@@ -182,7 +185,11 @@ export async function addEventAct(eventId: string, _: FormState, form: FormData)
     const cost = money(form, "cost", currency, "cost");
     const status = oneOf(str(form, "status"), BOOKING_STATUSES, "PENDING") as BookingStatus;
     if (!artist && needsAct(status, true)) throw new FormError(`Choose an act to make it ${BOOKING_STATUS_LABELS[status]}, or leave it Pending or On hold.`);
-    const schedule = buildSchedule(e.date, { arrive, setStart: start, setEnd: TIME.test(end) ? end : null }, e.timezone);
+    // An event over several days: the day the act is on, and perhaps a later day for an act on more than one.
+    const days = daysOf(e.date, e.endDate);
+    const day = days.includes(str(form, "day")) ? str(form, "day") : e.date;
+    const lastDay = days.includes(str(form, "lastDay")) && str(form, "lastDay") > day ? str(form, "lastDay") : null;
+    const schedule = buildSchedule(day, { arrive, setStart: start, setEnd: TIME.test(end) ? end : null }, e.timezone, lastDay);
     // An act who hasn't signed up to Gigsaw yet: refused, or for an admin "Book anyway" (src/lib/book-signed-up.ts).
     const gate = await signupGate(user, [artistId], confirmed(form));
     let clash: FormState | null = null;
@@ -202,6 +209,7 @@ export async function addEventAct(eventId: string, _: FormState, form: FormData)
     }));
     const b = await createBookingWithReference(user.agencyId, {
       ...schedule,
+      lastDay,
       eventId,
       artistId,
       venueId: e.venueId,

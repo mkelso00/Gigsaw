@@ -63,6 +63,7 @@ model Agency {
   cardPayments        CardPayment[]
   enquiries           Enquiry[]
   away                ArtistUnavailability[]
+  staffTimeOff        StaffTimeOff[]
   availability        AvailabilityRequest[]
   quotes              Quote[]
   calendarConnections CalendarConnection[]
@@ -251,6 +252,7 @@ model User {
   calendarConnections CalendarConnection[]
   xeroConnections     XeroConnection[]
   handOffFrom         User[]               @relation("HandOff")
+  timeOff             StaffTimeOff[]
 
   @@index([agencyId]) // the team list, and the agent pickers on most forms
 }
@@ -490,6 +492,9 @@ model Booking {
   soundcheckAt DateTime?
   setStart     DateTime
   setEnd       DateTime?
+  // A booking over several days (a weekend festival, a two-day event): the last day, "YYYY-MM-DD" in the gig's time
+  // zone. The set runs each day from setStart's time; setEnd is on this day. Null: a one-day booking.
+  lastDay      String?
 
   // Money is stored in minor units (pence / cents) to avoid rounding errors.
   currency        String    @default("GBP")
@@ -906,7 +911,8 @@ model Event {
   agency             Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   name               String // e.g. "Hannah & Sam's wedding"
   type               String            @default("WEDDING") // WEDDING | CORPORATE | PRIVATE_PARTY | OTHER
-  date               String // "YYYY-MM-DD", the day of the event
+  date               String // "YYYY-MM-DD", the day of the event (its first day)
+  endDate            String? // "YYYY-MM-DD", the last day of an event over several days. Null: one day.
   timezone           String            @default("Europe/London")
   customerId         String?
   customer           Contact?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -1321,6 +1327,8 @@ model QuoteLine {
   arriveTime  String   @default("") // "HH:MM", blank means the start time
   startTime   String // "HH:MM"
   endTime     String   @default("")
+  // The last day, for a line over several days at one price. Blank: just `date`.
+  endDate     String   @default("")
   venueId     String?
   venue       Venue?   @relation(fields: [venueId], references: [id], onDelete: SetNull)
   place       String   @default("") // a place not on file, e.g. "Marquee at Home Farm"
@@ -1650,4 +1658,21 @@ model PayRun {
   updatedAt           DateTime  @updatedAt
 
   @@unique([agencyId, weekStart])
+}
+
+// A team member's time off (holiday, sick, day off), so the office can see on the calendar who is on and who is off.
+model StaffTimeOff {
+  id          String   @id @default(cuid())
+  agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate   String // "YYYY-MM-DD"
+  endDate     String // "YYYY-MM-DD", the last day off
+  note        String   @default("") // e.g. "Holiday"
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([agencyId, endDate])
+  @@index([userId, endDate])
 }

@@ -7,7 +7,7 @@ export type LocalTimes = { arrive: string; soundcheck?: string | null; setStart:
  * The date is the day of the call time. Each later time that is earlier on the clock than the
  * one before it rolls into the next day (e.g. arrive 22:00, on stage 01:00).
  */
-export function buildSchedule(date: string, t: LocalTimes, timezone: string) {
+export function buildSchedule(date: string, t: LocalTimes, timezone: string, lastDay?: string | null) {
   const arriveBy = zonedToUtc(date, t.arrive, timezone);
   const rollForward = (time: string, after: Date) => {
     let d = date;
@@ -21,7 +21,9 @@ export function buildSchedule(date: string, t: LocalTimes, timezone: string) {
   };
   const soundcheckAt = t.soundcheck ? rollForward(t.soundcheck, arriveBy) : null;
   const setStart = rollForward(t.setStart, soundcheckAt ?? arriveBy);
-  const setEnd = t.setEnd ? rollForward(t.setEnd, setStart) : null;
+  // Over several days the set finishes on the last day: after that day's start (a late finish rolls past midnight).
+  const lastStart = lastDay && lastDay > date ? zonedToUtc(lastDay, t.setStart, timezone) : setStart;
+  const setEnd = t.setEnd ? rollForward(t.setEnd, lastStart > setStart ? lastStart : setStart) : null;
   return { arriveBy, soundcheckAt, setStart, setEnd };
 }
 

@@ -7,6 +7,9 @@ import { ArrivalBadge, ArtistDot, Empty, PageHeader, StatusBadge } from "@/compo
 import { requireStaff } from "@/lib/auth";
 import { coversDate } from "@/lib/availability";
 import { awayBetween, type AwayEntry } from "@/lib/away";
+import { daysOf, daysText } from "@/lib/multi-day";
+import { offOn, timeOffText, type TimeOffEntry } from "@/lib/time-off";
+import { timeOffBetween } from "@/lib/time-off-server";
 import { arrivalFor, gigDateKey } from "@/lib/bookings";
 import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, EVENT_TYPES, EVENT_TYPE_LABELS, eventTypeLabel, actName } from "@/lib/constants";
 import { CUSTOMER_EVENT_TYPES } from "@/lib/team-alert-routing";
@@ -95,11 +98,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const where: Prisma.BookingWhereInput = {
     agencyId: user.agencyId,
-    // Pad by a day either side so gigs in other time zones near the edges are included.
-    arriveBy: {
-      gte: zonedToUtc(addDaysToKey(gridStart, -1), "00:00", tz),
-      lt: zonedToUtc(addDaysToKey(gridEnd, 1), "00:00", tz),
-    },
+    // Pad by a day either side so gigs in other time zones near the edges are included. A booking over several days
+    // that started earlier shows too, on its days in view.
+    OR: [
+      { arriveBy: { gte: zonedToUtc(addDaysToKey(gridStart, -1), "00:00", tz), lt: zonedToUtc(addDaysToKey(gridEnd, 1), "00:00", tz) } },
+      { lastDay: { gte: gridStart }, arriveBy: { lt: zonedToUtc(addDaysToKey(gridEnd, 1), "00:00", tz) } },
+    ],
   };
   if (sp.artist) where.artistId = sp.artist;
   if (sp.town) where.venue = { city: { equals: sp.town, mode: "insensitive" } };
@@ -114,7 +118,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   if (sp.status && (BOOKING_STATUSES as readonly string[]).includes(sp.status)) where.status = sp.status;
   else where.status = { not: "CANCELLED" };
 
-  const [bookings, artists, towns, awayAll, venues] = await Promise.all([
+  const [bookings, artists, towns, awayAll, venues, timeOff] = await Promise.all([
     prisma.booking.findMany({
       where,
       include: {
@@ -182,6 +186,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       orderBy: VENUE_ORDER,
       select: { id: true, name: true, city: true, priority: true },
     }),
+    // The team's time off shows for everyone, whatever the filter: it's about who's in the office.
+    timeOffBetween(user.agencyId, gridStart, addDaysToKey(gridEnd, -1)),
   ]);
   const priorityIds = venues.filter((v) => v.priority).map((v) => v.id);
   const picked = venues.filter((v) => venueIds.includes(v.id));
@@ -203,9 +209,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const byDay = new Map<string, typeof bookings>();
   for (const b of bookings) {
-    const key = gigDateKey(b);
-    byDay.set(key, [...(byDay.get(key) ?? []), b]);
+    // A booking over several days is on each of its days.
+    for (const key of daysOf(gigDateKey(b), b.lastDay)) byDay.set(key, [...(byDay.get(key) ?? []), b]);
   }
+  // "Day 2 of 3" on each day of a booking over several days.
+  const dayTag = (b: (typeof bookings)[number], key: string) => {
+    const days = daysOf(gigDateKey(b), b.lastDay);
+    return days.length > 1 ? ` · Day ${days.indexOf(key) + 1} of ${days.length}` : "";
+  };
 
   const keep = {
     artist: sp.artist,
@@ -224,7 +235,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const statusLabel = (b: Gig) => BOOKING_STATUS_LABELS[b.status as keyof typeof BOOKING_STATUS_LABELS] ?? b.status;
   // A gig that finishes after midnight stays on the day it starts, with a moon to show it runs late.
   const overnight = (b: Gig) =>
-    b.setEnd && localDateKey(b.setEnd, b.timezone) !== gigDateKey(b) ? `Finishes after midnight, at ${localTime(b.setEnd, b.timezone)}` : null;
+    b.setEnd && localDateKey(b.setEnd, b.timezone) !== (b.lastDay ?? gigDateKey(b)) ? `Finishes after midnight, at ${localTime(b.setEnd, b.timezone)}` : null;
   const Moon = ({ b }: { b: Gig }) =>
     overnight(b) ? (
       <span className="shrink-0 opacity-75" title={overnight(b)!} aria-label="Finishes after midnight">
@@ -237,7 +248,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const m = (x: number) => formatMoney(x, b.currency);
     const contact = b.artist?.members[0]?.person;
     return {
-      when: `${dayLabel(gigDateKey(b), { weekday: "short", day: "numeric", month: "short" })} · ${localTime(b.setStart, b.timezone)}${b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""}`,
+      when: `${b.lastDay ? daysText(gigDateKey(b), b.lastDay) : dayLabel(gigDateKey(b), { weekday: "short", day: "numeric", month: "short" })} · ${localTime(b.setStart, b.timezone)}${b.setEnd ? `–${localTime(b.setEnd, b.timezone)}` : ""}`,
       overnight: overnight(b),
       status: statusLabel(b),
       look: look(b),
@@ -283,9 +294,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         title="Calendar"
         subtitle={`${bookings.length} booking${bookings.length === 1 ? "" : "s"}${venueName ? ` at ${venueName}` : sp.town ? ` in ${sp.town}` : ""} · confirmed gigs in each ${byArtist ? "act" : "venue"}'s colour${away.length ? " · amber is an act away" : ""}`}
         actions={
-          <Link href={`/availability/new?date=${anchor >= todayKey ? anchor : todayKey}${sp.artist ? `&artistId=${sp.artist}` : ""}`} className="btn">
-            Ask who&apos;s free
-          </Link>
+          <span className="flex flex-wrap gap-2">
+            <Link href={`/time-off?date=${anchor >= todayKey ? anchor : todayKey}#book`} className="btn" data-testid="book-time-off">
+              Book time off
+            </Link>
+            <Link href={`/availability/new?date=${anchor >= todayKey ? anchor : todayKey}${sp.artist ? `&artistId=${sp.artist}` : ""}`} className="btn">
+              Ask who&apos;s free
+            </Link>
+          </span>
         }
       />
 
@@ -484,6 +500,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           );
         })()}
 
+      {view === "day" && offOn(timeOff, anchor).length > 0 && (
+        <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950" data-testid="day-time-off">
+          <span className="font-medium">Team off this day:</span> {offOn(timeOff, anchor).map(timeOffText).join("; ")}
+        </div>
+      )}
       {view === "day" && awayOn(anchor).length > 0 && (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <span className="font-medium">Away this day:</span> {awayOn(anchor).map(awayText).join("; ")}
@@ -521,14 +542,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <span className="text-xs text-ink-400">{items.length || ""}</span>
                   </div>
                   <div className="space-y-1.5 p-2">
+                    <OffChips entries={offOn(timeOff, key)} max={3} />
                     <AwayChips entries={awayOn(key)} max={3} />
                     {items.map((b) => (
                       <GigHover key={b.id} card={card(b)}>
-                        <Link
-                          href={gigHref(b)}
-                          className={`block rounded-lg px-2.5 py-2 text-xs hover:shadow-md ${look(b).className}`}
-                          style={look(b).style}
-                        >
+                        <Link href={gigHref(b)} className={`block rounded-lg px-2.5 py-2 text-xs hover:shadow-md ${look(b).className}`} style={look(b).style}>
                           <div className="flex items-center justify-between gap-1 font-semibold tabular-nums">
                             <span>
                               {localTime(b.setStart, b.timezone)}
@@ -547,6 +565,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                           </div>
                           {/* The event name (Solo, Duo, Band…) on its own line, so it's never cut off. */}
                           {eventTag(b) && <div className="truncate font-semibold">{b.eventName.trim()}</div>}
+                          {dayTag(b, key) && <div className="font-medium opacity-80">{dayTag(b, key).slice(3)}</div>}
                           <span className="sr-only">, {statusLabel(b)}</span>
                         </Link>
                       </GigHover>
@@ -608,6 +627,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     {busy && <span className="text-[10px] font-medium text-ink-500">{items.length} gigs</span>}
                   </div>
                   <div className="pointer-events-none relative z-10 space-y-1 [&_a]:pointer-events-auto">
+                    <OffChips entries={offOn(timeOff, key)} max={2} small />
                     <AwayChips entries={awayOn(key)} max={2} small />
                     {busy && (
                       <div className="flex flex-wrap gap-1 pb-0.5">
@@ -633,6 +653,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                           <span className="tabular-nums">{localTime(b.setStart, b.timezone)}</span> <span className="font-semibold">{actName(b)}</span>
                           {b.venue?.name ? `: ${b.venue.name}` : b.event?.name ? `: ${b.event.name}` : ""}
                           {!b.venue?.name && b.event?.name === b.eventName.trim() ? "" : eventTag(b)}
+                          {dayTag(b, key)}
                           <Moon b={b} />
                           <span className="sr-only">, {statusLabel(b)}</span>
                         </Link>
@@ -701,6 +722,31 @@ function AwayChips({ entries, max, small = false }: { entries: AwayEntry[]; max:
       {entries.length > max && (
         <div className={`px-1 text-amber-800 ${small ? "text-[10px]" : "text-[11px]"}`} title={entries.slice(max).map(awayText).join("; ")}>
           + {entries.length - max} more away
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Who in the team is off on a calendar day, e.g. "Off: Lucy, Holiday". In blue, apart from the acts' amber. */
+function OffChips({ entries, max, small = false }: { entries: TimeOffEntry[]; max: number; small?: boolean }) {
+  if (!entries.length) return null;
+  return (
+    <>
+      {entries.slice(0, max).map((e) => (
+        <Link
+          key={e.id}
+          href="/time-off"
+          title={`Off: ${timeOffText(e)}`}
+          data-testid="time-off-chip"
+          className={`block truncate rounded-md border border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 ${small ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-[11px]"}`}
+        >
+          Off: {timeOffText(e)}
+        </Link>
+      ))}
+      {entries.length > max && (
+        <div className={`px-1 text-sky-800 ${small ? "text-[10px]" : "text-[11px]"}`} title={entries.slice(max).map(timeOffText).join("; ")}>
+          + {entries.length - max} more off
         </div>
       )}
     </>

@@ -6,6 +6,7 @@ import { proposalRef } from "@/lib/proposals";
 import { formatDateTime } from "@/lib/time";
 import type { EventPageData, EventView } from "../_data";
 import { dayLabel } from "./day-label";
+import { daysText } from "@/lib/multi-day";
 
 const TYPE: Record<string, string> = { WEDDING: "Wedding", PRIVATE_PARTY: "Private party", CORPORATE: "Corporate event", OTHER: "Event" };
 
@@ -15,7 +16,7 @@ export function EventHeader({ event: e, daysLeft }: { event: EventView; daysLeft
     <PageHeader
       eyebrow={`${TYPE[e.type] ?? "Event"}${daysLeft > 0 ? ` · in ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : daysLeft === 0 ? " · today" : ""}`}
       title={e.name}
-      subtitle={[dayLabel(e.date), where, e.customer?.name].filter(Boolean).join(" · ")}
+      subtitle={[e.endDate ? daysText(e.date, e.endDate) : dayLabel(e.date), where, e.customer?.name].filter(Boolean).join(" · ")}
       actions={
         <>
           {/* Its gigs, as they sit on the calendar that day. */}
