@@ -230,7 +230,7 @@ export function QuickBooking({ currency, today, version }: { currency: string; t
               <label htmlFor="qb-venue" className={label}>
                 Venue
               </label>
-              <Combobox id="qb-venue" name="venueId" options={lists?.venues ?? NONE} required placeholder="Type a venue or town" />
+              <Combobox id="qb-venue" name="venueId" options={lists?.venues ?? NONE} required={type !== "WEDDING"} placeholder="Type a venue or town" />
             </div>
             <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-3">
               <label>
@@ -259,7 +259,13 @@ export function QuickBooking({ currency, today, version }: { currency: string; t
                 ))}
               </select>
             </label>
-            {(type === "WEDDING" || type === "PRIVATE_PARTY" || type === "CORPORATE") && (
+            {type === "WEDDING" && (
+              <p className="rounded-xl border border-volt-400/60 bg-volt-100 px-3 py-2 text-sm sm:order-last sm:col-span-2" data-testid="qb-wedding-note">
+                This makes a wedding, with its own page, planner and emails, under Wedding bookings. The venue can be left empty for a place that isn&apos;t
+                listed: add it on the wedding.
+              </p>
+            )}
+            {(type === "PRIVATE_PARTY" || type === "CORPORATE") && (
               <p className="rounded-xl border border-volt-400/60 bg-volt-100 px-3 py-2 text-sm sm:order-last sm:col-span-2">
                 Booking several acts for one customer (e.g. ceremony singer, band and DJ)?{" "}
                 <Link href="/events/new" onClick={() => ref.current?.close()} className="font-medium underline">

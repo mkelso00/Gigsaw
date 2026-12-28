@@ -70,7 +70,7 @@ export function BookingForm({
               placeholder="Type an act's name"
             />
           </Field>
-          <Field label="Booking type">
+          <Field label="Booking type" hint={booking ? undefined : "Wedding makes it a wedding, with its own page, planner and emails, under Wedding bookings"}>
             <select name="eventType" defaultValue={booking?.eventType ?? defaults.eventType ?? "GIG"} className="input">
               {EVENT_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -104,15 +104,20 @@ export function BookingForm({
           <Field
             label="Venue"
             htmlFor="bf-venue"
-            hint={venues.length ? "Needed. Not listed (e.g. a private address)? Add it under Venues first." : "Add venues under Venues first"}
+            hint={
+              venues.length
+                ? "Needed, except for a wedding at a place that isn't listed (add the place on the wedding). Otherwise not listed? Add it under Venues first."
+                : "Add venues under Venues first"
+            }
           >
             <Combobox
               id="bf-venue"
               name="venueId"
               options={venues.map((v) => ({ id: v.id, name: v.name, detail: v.city }))}
               defaultValue={booking?.venueId ?? defaults.venueId ?? ""}
-              // A new gig needs a venue, and one that has a venue keeps one; an older gig saved without can still be edited.
-              required={!booking || !!booking.venueId}
+              // A gig that has a venue keeps one. A new one needs one too, checked on saving, as a new wedding can be at a
+              // place that isn't listed.
+              required={!!booking?.venueId}
               emptyLabel={booking && !booking.venueId ? "No venue yet" : undefined}
               placeholder="Type a venue or town"
             />

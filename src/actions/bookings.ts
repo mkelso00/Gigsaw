@@ -9,6 +9,7 @@ import { notifyClientOfArrival } from "@/lib/alerts";
 import { notifyArtistIfChanged, notifyArtistsOfNewGigs, snapshotOf } from "@/lib/notify";
 import { requireAdmin, requireStaff, type AgencyUser } from "@/lib/auth";
 import { addClientContact, createBookingWithReference, needsAct, parseBookingForm } from "@/lib/bookings";
+import { isWeddingType, weddingForBooking } from "@/lib/wedding-from-booking";
 import { personName } from "@/lib/person-name";
 import { queueCalendarSync } from "@/lib/calendar-sync/queue";
 import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, CHECK_IN_KINDS, LIVE_STATUSES, PAYMENT_KINDS, type BookingStatus } from "@/lib/constants";
@@ -60,23 +61,35 @@ async function clashCheck(
 export async function createBooking(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireStaff();
   let id = "";
+  let eventId = "";
   const result = await handleForm(async () => {
     const settings = await getSettings(user.agencyId);
-    const { newClientContact, ...data } = await parseBookingForm(form, settings, user.agencyId, { requireVenue: true });
+    // A wedding can be somewhere not on the venue list (a farm, a marquee at home): its place goes on the wedding.
+    const wedding = isWeddingType(str(form, "eventType"));
+    const { newClientContact, ...data } = await parseBookingForm(form, settings, user.agencyId, { requireVenue: !wedding, inEvent: wedding });
     // An act who hasn't signed up to Gigsaw yet: refused, or for an admin "Book anyway" (src/lib/book-signed-up.ts).
     const gate = await signupGate(user, [data.artistId], confirmed(form));
     const hold = mergeHolds(gate.hold, await clashCheck(user, form, data, settings.changeoverMinutes));
     if (hold) return hold;
     if (newClientContact) data.clientContactId = await addClientContact(user, newClientContact, data);
-    const booking = await createBookingWithReference(user.agencyId, { ...data, createdById: user.id, agentId: data.agentId ?? user.id });
+    const agentId = data.agentId ?? user.id;
+    // Wedding: a wedding of its own with this act on it, so it has the wedding page, planner and emails.
+    const event = wedding ? await weddingForBooking(user, { ...data, agentId, date: localDateKey(data.arriveBy, data.timezone) }) : null;
+    const booking = await createBookingWithReference(user.agencyId, {
+      ...data,
+      createdById: user.id,
+      agentId,
+      ...(event ? { eventId: event.id, eventName: event.name } : {}),
+    });
     await logActivity(user, "BOOKING", booking.id, "created", booking.reference);
+    if (event) eventId = event.id;
     await logBookedAnyway(user, [booking.id], gate.overridden);
     if (booking.status === "AWAITING") await offerAndLog(user, booking.id);
     id = booking.id;
   });
   if (result?.error || result?.confirm) return result;
   revalidatePath("/", "layout");
-  redirect(`/bookings/${id}`);
+  redirect(eventId ? `/events/${eventId}?made=1#gig-${id}` : `/bookings/${id}`);
 }
 
 export async function updateBooking(bookingId: string, _: FormState, form: FormData): Promise<FormState> {

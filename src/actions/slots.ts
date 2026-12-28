@@ -1,5 +1,6 @@
 "use server";
 
+import { isWeddingType, weddingForBooking } from "@/lib/wedding-from-booking";
 import type { Artist } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireStaff, type AgencyUser } from "@/lib/auth";
@@ -554,7 +555,10 @@ export async function addRotaGig(_: FormState, form: FormData): Promise<FormStat
     const dates = repeatDates(form, date);
     const weekly = str(form, "repeat") === "on" && str(form, "weekly") !== "on";
     const venueId = str(form, "venueId");
-    if (!venueId) throw new FormError(VENUE_NEEDED);
+    // A wedding can be at a place that isn't listed: its place goes on the wedding (src/lib/wedding-from-booking.ts).
+    const wedding = isWeddingType(str(form, "eventType"));
+    if (!venueId && !wedding) throw new FormError(VENUE_NEEDED);
+    if (wedding && (dates.length > 1 || weekly)) throw new FormError("A wedding is a one-off: untick Repeat, or choose another type");
     const venue = venueId ? await ownVenue(user, venueId) : null;
     const fields = await slotFields(form, user);
     const settings = await getSettings(user.agencyId);
@@ -704,17 +708,24 @@ export async function addRotaGig(_: FormState, form: FormData): Promise<FormStat
       return { ok: `Weekly at ${venue.name}: every ${days} from ${formatDay(date)}${until}, ${fields.startTime}–${fields.endTime}.${firstOnes}${later}` };
     }
 
+    const agentId = artist?.agentId ?? leadAgentFor(user);
+    const demo = !!venue?.demo || !!artist?.demo;
+    // Wedding: a wedding of its own with this act on it, so it has the wedding page, planner and emails.
+    const event = wedding
+      ? await weddingForBooking(user, { eventName: fields.label, promoterId, venueId: venue?.id ?? null, date, timezone: tz, agentId, demo })
+      : null;
     const booking = await createBookingWithReference(user.agencyId, {
       ...schedule,
       artistId: artist?.id ?? null,
       venueId: venue?.id ?? null,
       promoterId,
-      agentId: artist?.agentId ?? leadAgentFor(user),
+      agentId,
       createdById: user.id,
-      demo: !!venue?.demo || !!artist?.demo,
+      demo,
       status,
       eventType: fields.eventType,
-      eventName: fields.label,
+      eventName: event?.name ?? fields.label,
+      eventId: event?.id ?? null,
       timezone: tz,
       currency: fields.currency,
       feeMinor: fields.feeMinor,
@@ -735,6 +746,6 @@ export async function addRotaGig(_: FormState, form: FormData): Promise<FormStat
       : status === "AWAITING"
         ? `Offered to ${artist.name}${venue ? ` at ${venue.name}` : ""}${ref ? ` (${ref})` : ""}.${offered ? " They've been sent the offer." : " They have no email, phone or login on file: send the link from the booking."}`
         : `Booked ${artist.name}${venue ? ` at ${venue.name}` : ""}${ref ? ` (${ref})` : ""}.`;
-    return { ok: what };
+    return { ok: event ? `${what} It's a wedding now: "${event.name}", under Wedding bookings.` : what };
   });
 }

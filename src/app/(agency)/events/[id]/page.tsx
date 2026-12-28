@@ -21,9 +21,10 @@ import { defaultVat } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Wedding or event" };
 
-export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EventPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ made?: string }> }) {
   const user = await requireStaff();
   const { id } = await params;
+  const made = (await searchParams).made === "1";
   const {
     event: e,
     settings,
@@ -59,6 +60,12 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       <EventHeader event={e} daysLeft={daysLeft} />
       {e.status === "CANCELLED" && <CancelledBanner eventId={e.id} agencyId={user.agencyId} />}
       {proposal && <ProposalBanner proposal={proposal} timeZone={e.timezone} />}
+      {made && (
+        <div className="mb-6 rounded-xl border border-volt-400/60 bg-volt-100 px-4 py-3 text-sm" data-testid="wedding-made">
+          Booked as a wedding, so it has its own page here, under Wedding bookings. Add the couple, the place if it isn&apos;t a listed venue, and any other
+          acts below, then send the couple their planner.
+        </div>
+      )}
       <EventStats totals={t} daysLeft={daysLeft} />
 
       <div className="grid gap-8 xl:grid-cols-[1fr_380px]">

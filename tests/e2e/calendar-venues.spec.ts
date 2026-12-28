@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createAct, createBooking, createVenue, stamp } from "./support/data";
+import { createAct, createBooking, createVenue, someFutureDay, stamp } from "./support/data";
 import { hydrated } from "./support/ui";
 
 test("the calendar shows just the venues ticked in the filter, two or more at once", async ({ page }) => {
@@ -40,12 +40,26 @@ test("the calendar shows just the venues ticked in the filter, two or more at on
   await expect(shown(venues[1].name)).toHaveCount(0);
 });
 
-test("a new booking needs a venue", async ({ page }) => {
+test("a new booking needs a venue, unless it's a wedding, which becomes a wedding of its own", async ({ page }) => {
   await page.goto("/bookings/new");
   const create = page.getByRole("button", { name: "Create booking" });
   await hydrated(create);
   const form = page.locator("form").filter({ has: create });
-  await expect(form.getByLabel("Venue", { exact: true })).toHaveAttribute("required", "");
+  await form.getByLabel("Date", { exact: true }).fill(someFutureDay());
+  await form.getByLabel("Start", { exact: true }).fill("19:00");
+  await create.click();
+  await expect(page.getByText(/^Choose a venue/)).toBeVisible();
+
+  // The same with the type Wedding: a wedding, with its own page, under Wedding bookings.
+  const name = stamp("E2E Hannah & Sam");
+  await form.getByLabel("Booking type").selectOption("WEDDING");
+  await form.getByLabel("Event name").fill(name);
+  await create.click();
+  await expect(page).toHaveURL(/\/events\/[^/?]+\?made=1/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByTestId("wedding-made")).toBeVisible();
+  await page.goto("/events");
+  await expect(page.getByRole("link", { name })).toBeVisible();
 });
 
 test("priority venues: star one on Venues, then show just the priority venues on the calendar, and all again in one click", async ({ page }) => {
