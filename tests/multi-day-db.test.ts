@@ -62,7 +62,9 @@ describeDb("bookings, proposals and events over several days, and team time off 
   it("books time off for a colleague, once however often it's saved, shows it for the dates and removes it", async () => {
     const { addTimeOff, removeTimeOff } = await import("@/actions/time-off");
     const { timeOffBetween } = await import("@/lib/time-off-server");
-    const lucy = await prisma.user.create({ data: { agencyId, name: "Lucy", email: `lucy-${stamp}@multiday.gigsaw.invalid`, passwordHash: "x", role: "AGENT" } });
+    const lucy = await prisma.user.create({
+      data: { agencyId, name: "Lucy", email: `lucy-${stamp}@multiday.gigsaw.invalid`, passwordHash: "x", role: "AGENT" },
+    });
     const fields = { userId: lucy.id, startDate: "2030-07-05", endDate: "2030-07-09", note: "Holiday" };
     expect((await addTimeOff(undefined, form(fields)))?.ok).toBe("Lucy is off 5–9 Jul 2030. It's on the calendar.");
     await addTimeOff(undefined, form(fields));
@@ -72,7 +74,9 @@ describeDb("bookings, proposals and events over several days, and team time off 
     // Just yourself, for one day.
     expect((await addTimeOff(undefined, form({ startDate: "2030-07-12" })))?.ok).toMatch(/^You're off .*12 Jul 2030/);
     // Not someone outside the team.
-    const act = await prisma.user.create({ data: { agencyId, name: "An Act", email: `act-${stamp}@multiday.gigsaw.invalid`, passwordHash: "x", role: "ARTIST" } });
+    const act = await prisma.user.create({
+      data: { agencyId, name: "An Act", email: `act-${stamp}@multiday.gigsaw.invalid`, passwordHash: "x", role: "ARTIST" },
+    });
     expect((await addTimeOff(undefined, form({ ...fields, userId: act.id })))?.error).toBe("Choose someone in your team");
     const row = await prisma.staffTimeOff.findFirstOrThrow({ where: { userId: lucy.id } });
     await removeTimeOff(row.id);
@@ -118,8 +122,28 @@ describeDb("bookings, proposals and events over several days, and team time off 
         terms: "1. Terms.",
         lines: {
           create: [
-            { sort: 0, artistId: act.id, description: "DJ, both days", date: "2030-08-14", endDate: "2030-08-15", startTime: "10:00", endTime: "17:00", place: "Expo Hall", saleMinor: 150_000, costMinor: 100_000 },
-            { sort: 1, artistId: null, description: "Evening band", date: "2030-08-15", startTime: "19:00", endTime: "23:00", place: "Expo Hall", saleMinor: 120_000 },
+            {
+              sort: 0,
+              artistId: act.id,
+              description: "DJ, both days",
+              date: "2030-08-14",
+              endDate: "2030-08-15",
+              startTime: "10:00",
+              endTime: "17:00",
+              place: "Expo Hall",
+              saleMinor: 150_000,
+              costMinor: 100_000,
+            },
+            {
+              sort: 1,
+              artistId: null,
+              description: "Evening band",
+              date: "2030-08-15",
+              startTime: "19:00",
+              endTime: "23:00",
+              place: "Expo Hall",
+              saleMinor: 120_000,
+            },
           ],
         },
       },

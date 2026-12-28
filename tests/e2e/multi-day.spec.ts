@@ -8,7 +8,9 @@ import { follow, hydrated, pickFromCombobox } from "./support/ui";
 test("book time off from the calendar and see it on the calendar's days", async ({ page }) => {
   const { agencyId } = await seededAgency();
   const name = stamp("E2E Lucy");
-  const lucy = await db().user.create({ data: { agencyId, name, email: `${name.replace(/\W+/g, "-").toLowerCase()}@e2e.gigsaw.invalid`, passwordHash: "x", role: "AGENT" } });
+  const lucy = await db().user.create({
+    data: { agencyId, name, email: `${name.replace(/\W+/g, "-").toLowerCase()}@e2e.gigsaw.invalid`, passwordHash: "x", role: "AGENT" },
+  });
   const from = dayFromToday(20 + Math.floor(Math.random() * 200));
   const to = new Date(Date.parse(`${from}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
