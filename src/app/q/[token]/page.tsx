@@ -410,12 +410,14 @@ function BalanceCard({
 }) {
   const how =
     p.option === "CASH"
-      ? `Paid to ${brand} in cash, with no VAT${cashAddress ? `, delivered to ${cashAddress}` : ""}. We pass it to your musicians in full.`
+      ? p.balanceVatMinor > 0
+        ? `Paid to ${brand} in cash${cashAddress ? `, delivered to ${cashAddress}` : ""}. There's no VAT on your musicians' fees, which we pass to them in full. It includes the rest of our fee and its VAT of ${m(p.balanceVatMinor)}.`
+        : `Paid to ${brand} in cash, with no VAT${cashAddress ? `, delivered to ${cashAddress}` : ""}. We pass it to your musicians in full.`
       : `Paid to ${brand} by bank transfer or card${p.balanceVatMinor ? `, with VAT of ${m(p.balanceVatMinor)} added` : ""}.`;
   const body = (
     <span className="min-w-0 flex-1">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold">{balanceTitle(p.option, p.vatPct)}</span>
+        <span className="font-semibold">{balanceTitle(p.option, p.vatPct, p.balanceVatMinor)}</span>
         <span className="text-lg font-semibold tabular-nums" data-testid={`balance-${p.option}`}>
           {m(p.balanceMinor)}
         </span>
@@ -429,7 +431,14 @@ function BalanceCard({
   if (!radio) return <div className="flex gap-3 rounded-xl border border-ink-200 p-4">{body}</div>;
   return (
     <label className="flex cursor-pointer gap-3 rounded-xl border border-ink-200 p-4 has-[:checked]:border-ink-950 has-[:checked]:bg-ink-50">
-      <input type="radio" name="payPlan" value={p.option} required className="mt-1 h-5 w-5 shrink-0" aria-label={balanceTitle(p.option, p.vatPct)} />
+      <input
+        type="radio"
+        name="payPlan"
+        value={p.option}
+        required
+        className="mt-1 h-5 w-5 shrink-0"
+        aria-label={balanceTitle(p.option, p.vatPct, p.balanceVatMinor)}
+      />
       {body}
     </label>
   );

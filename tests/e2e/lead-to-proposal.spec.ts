@@ -58,8 +58,10 @@ test("a lead added by hand becomes a signed proposal and a locked-in wedding", a
   await editor.getByLabel("Price, line 1").fill("1500");
   await editor.getByLabel("Act's fee, line 1").fill("1100");
   await editor.getByLabel("VAT, line 1").fill("20");
-  // A wedding: the deposit is the business's share plus VAT, and the couple choose how to pay the balance.
-  await expect(editor.getByTestId("proposal-deposit")).toHaveText("£480.00");
+  // A wedding: the deposit is the business's share plus VAT (left blank, it's the usual one, shown as the
+  // placeholder), and the couple choose how to pay the balance.
+  await expect(editor.getByTestId("proposal-deposit")).toHaveValue("");
+  await expect(editor.getByTestId("proposal-deposit")).toHaveAttribute("placeholder", "480.00");
   const cashBox = editor.getByRole("checkbox", { name: /Offer: Cash balance \(no VAT\)/ });
   const transferBox = editor.getByRole("checkbox", { name: /Offer: Bank transfer balance \(\+20% VAT\)/ });
   await expect(cashBox).toBeChecked();

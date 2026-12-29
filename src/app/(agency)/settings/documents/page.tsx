@@ -114,7 +114,7 @@ export default async function DocumentSettings() {
         <SettingsSection
           id="wedding-payments"
           title="How couples pay"
-          description="Every wedding proposal asks for a deposit of your share plus VAT, which secures the date. The couple then choose to pay the balance in cash with no VAT, or by bank transfer with VAT added. This note goes under the ways to pay on every wedding proposal, and you can change it on any one proposal."
+          description="Every wedding proposal asks for a deposit of your share plus VAT, which secures the date (you can set a different deposit on any proposal). The couple then choose to pay the balance in cash with no VAT, or by bank transfer with VAT added. This note goes under the ways to pay on every wedding proposal, and you can change it on any one proposal."
         >
           <SettingsCard pad className="space-y-5">
             <Field

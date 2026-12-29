@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { balanceDueDate, parseExtraFields, planFieldsFor } from "@/lib/event-plan";
 import { bankTransferText, cashAddressLine, payReference } from "@/lib/proposal-pay";
 import { cardPaymentsReady } from "@/lib/card-payments";
-import { eventTotals } from "@/lib/events";
+import { cashBalanceVat, eventTotals } from "@/lib/events";
 import { formatMoney } from "@/lib/money";
 import { directSplit, directTotals, isDirectPlan } from "@/lib/pay-plan";
 import { loadPayActs, payeeFor } from "@/lib/payee-server";
@@ -56,6 +56,8 @@ export default async function PlannerPage({ params }: { params: Promise<{ token:
   const link = (kind: string) => e.payLinks.find((l) => l.kind === kind);
   // A balance paid in cash (BALANCE_CASH) isn't paid by card: only the deposit is.
   const cash = e.payPlan === "BALANCE_CASH";
+  // VAT left in a cash balance after a smaller deposit than the usual (none on the musicians' fees).
+  const cashVat = cash ? cashBalanceVat(e.bookings) : 0;
   const payLink = !ready
     ? null
     : cash
@@ -137,7 +139,8 @@ export default async function PlannerPage({ params }: { params: Promise<{ token:
             )}
             {cash && money.outstanding - depositLeft > 0 && (
               <p className="mt-3 rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-800" data-testid="cash-balance">
-                Your balance of {m(money.outstanding - depositLeft)} is paid to us in cash, with no VAT, by {balanceBy}.
+                Your balance of {m(money.outstanding - depositLeft)} is paid to us in cash
+                {cashVat > 0 ? ` (it includes ${m(cashVat)} VAT on the rest of our fee; none on your musicians' fees)` : ", with no VAT,"} by {balanceBy}.
                 {cashAddress ? ` Please bring it to ${cashAddress}.` : " We'll send you the address to bring it to."}
               </p>
             )}

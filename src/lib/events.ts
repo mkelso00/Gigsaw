@@ -199,11 +199,33 @@ const todayOf = (e: { timezone: string }) => localDateKey(new Date(), e.timezone
 const theCustomer = (e: FullEvent) => (isWedding(e) ? "the couple" : "the customer");
 /** The balance is paid to the business in cash, with no VAT (src/lib/pay-plan.ts BALANCE_CASH). */
 const cashBalance = (e: FullEvent) => e.payPlan === "BALANCE_CASH";
-/** How a cash balance reaches the business, for the customer's emails. */
-export function cashHow(address: string | null | undefined) {
-  const where = cashAddressLine(address);
-  return where ? `In cash, with no VAT, brought to ${where}` : "In cash, with no VAT. We'll send you the address to bring it to";
+/**
+ * The VAT left in a cash balance: none when the deposits cover the business's share plus its VAT (the usual), else
+ * the share's VAT the deposits don't cover (staff set a smaller deposit). The musicians' fees never have VAT.
+ */
+export function cashBalanceVat(bookings: (MoneyBooking & { depositMinor: number })[]) {
+  const live = bookings.filter((b) => b.status !== "CANCELLED" && b.vatOnShare);
+  let share = 0;
+  let vat = 0;
+  let deposits = 0;
+  for (const b of live) {
+    const d = dealBreakdown(b);
+    share += Math.max(0, d.agencyMinor) + d.vatMinor;
+    vat += d.vatMinor;
+    deposits += b.depositMinor;
+  }
+  return share > 0 && deposits < share ? Math.round((vat * (share - deposits)) / share) : 0;
 }
+
+/** How a cash balance reaches the business, for the customer's emails. */
+export function cashHow(address: string | null | undefined, vatMinor = 0, money?: (x: number) => string) {
+  const where = cashAddressLine(address);
+  const vat =
+    vatMinor > 0 && money ? `In cash (it includes ${money(vatMinor)} VAT on the rest of our fee; none on your musicians' fees)` : "In cash, with no VAT";
+  return where ? `${vat}, brought to ${where}` : `${vat}. We'll send you the address to bring it to`;
+}
+/** cashHow for one wedding or event, with any VAT left in its cash balance. */
+const cashHowFor = (e: FullEvent) => cashHow(e.agency.settings?.cashAddress, cashBalanceVat(e.bookings), moneyOf(e));
 const moneyOf = (e: FullEvent) => {
   const currency = eventTotals(e.bookings).currency;
   return (x: number) => formatMoney(x, currency);
@@ -244,7 +266,7 @@ function paymentSummary(e: FullEvent): [string, string][] {
     rows.push(["The acts", e.payPlan === "DEPOSIT_CASH" ? "Paid in cash on the day" : "Paid by bank transfer, straight to them"]);
   } else if (t.outstanding > 0) {
     rows.push(["Balance due", dueText]);
-    if (cashBalance(e)) rows.push(["How to pay the balance", cashHow(e.agency.settings?.cashAddress)]);
+    if (cashBalance(e)) rows.push(["How to pay the balance", cashHowFor(e)]);
     else if (bank) rows.push(["Pay by bank transfer", bank]);
   }
   return rows;
@@ -332,13 +354,15 @@ async function sendBalanceReminder(e: FullEvent) {
       ];
   rows.push(["Due", later ? dayText(due) : "Now"]);
   const cash = cashBalance(e);
-  if (cash) rows.push(["How to pay", cashHow(e.agency.settings?.cashAddress)]);
+  if (cash) rows.push(["How to pay", cashHowFor(e)]);
   else {
     const bank = bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date));
     if (bank) rows.push(["Pay by bank transfer", bank]);
   }
   const acts = cash
-    ? " As agreed, it's paid to us in cash with no VAT added, and we pass it to your musicians in full."
+    ? cashBalanceVat(e.bookings) > 0
+      ? " As agreed, it's paid to us in cash. There's no VAT on your musicians' fees, which we pass to them in full."
+      : " As agreed, it's paid to us in cash with no VAT added, and we pass it to your musicians in full."
     : !direct
       ? ""
       : e.payPlan === "DEPOSIT_CASH"
@@ -519,7 +543,7 @@ async function sendWeekToGo(e: FullEvent) {
   const outro =
     owed > 0
       ? cashBalance(e)
-        ? `One small thing: there's ${moneyOf(e)(owed)} still to pay us. ${cashHow(e.agency.settings?.cashAddress)}.`
+        ? `One small thing: there's ${moneyOf(e)(owed)} still to pay us. ${cashHowFor(e)}.`
         : `One small thing: there's ${moneyOf(e)(owed)} still to pay us. Reply to this email if you'd like our bank details again.`
       : actsLeft > 0
         ? e.payPlan === "DEPOSIT_CASH"

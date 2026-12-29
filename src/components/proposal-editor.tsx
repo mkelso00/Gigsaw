@@ -92,11 +92,17 @@ export function ProposalEditor({
     [lines, fee, currency],
   ); // eslint-disable-line react-hooks/exhaustive-deps
   const depositMinor = money(deposit);
-  // What a wedding asks for: the deposit (the share plus VAT) and each way to pay the balance.
+  // What a wedding asks for: the deposit (the share plus VAT, or the one typed) and each way to pay the balance.
   const plans = useMemo(() => {
-    const draft = { bookingFeeMinor: money(fee), lines: lines.map((l) => draftMoney(l, currency)) };
+    const draft = { bookingFeeMinor: money(fee), lines: lines.map((l) => draftMoney(l, currency)), depositMinor };
     return BALANCE_OPTIONS.map((o) => balancePlan(draft, o));
-  }, [lines, fee, currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lines, fee, currency, depositMinor]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The usual wedding deposit (the share plus VAT), shown as the placeholder and for "Use the usual deposit".
+  const usualDeposit = useMemo(
+    () => balancePlan({ bookingFeeMinor: money(fee), lines: lines.map((l) => draftMoney(l, currency)) }, "CASH").depositMinor,
+    [lines, fee, currency], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const cashPlan = plans[BALANCE_OPTIONS.indexOf("CASH")];
   // The ways to pay the balance this proposal offers, in order, and each one's money.
   const offered = BALANCE_OPTIONS.filter((o) => offer.includes(o));
   const planOf = (o: BalanceOption) => plans[BALANCE_OPTIONS.indexOf(o)];
@@ -388,13 +394,39 @@ export function ProposalEditor({
           </label>
           <div />
           {wedding ? (
-            <div className="block">
-              <span className="label">Deposit</span>
-              <div className="input flex items-center bg-ink-50 tabular-nums" data-testid="proposal-deposit">
-                {m(plans[0].depositMinor)}
-              </div>
-              <span className="hint block">Your share (price less the act&apos;s fee, plus any booking fee), plus VAT. It secures the date.</span>
-            </div>
+            <label className="block">
+              <span className="label">Deposit, with VAT ({currency})</span>
+              <input
+                name="deposit"
+                value={deposit}
+                onChange={(e) => setDeposit(e.target.value)}
+                // "50%" becomes that share of the total (the first way to pay offered), in money.
+                onBlur={(e) => {
+                  const pct = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(e.target.value);
+                  const total = (offered.length ? planOf(offered[0]) : cashPlan).totalMinor;
+                  if (pct && total > 0) setDeposit((Math.round((total * Math.min(100, Number(pct[1]))) / 100) / 100).toFixed(2));
+                }}
+                inputMode="decimal"
+                placeholder={(usualDeposit / 100).toFixed(2)}
+                className="input"
+                data-testid="proposal-deposit"
+              />
+              <span className="hint block">
+                {depositMinor > 0 ? (
+                  <>
+                    {totals.totalMinor > 0 ? `${Math.round((depositMinor / cashPlan.totalMinor) * 100)}% of the total. ` : ""}
+                    {cashPlan.balanceVatMinor > 0 && offer.includes("CASH")
+                      ? `It's less than your share plus VAT (${m(usualDeposit)}), so the cash balance includes ${m(cashPlan.balanceVatMinor)} VAT. `
+                      : ""}
+                    <button type="button" className="link" onClick={() => setDeposit("")}>
+                      Use the usual {m(usualDeposit)}
+                    </button>
+                  </>
+                ) : (
+                  "Leave blank for the usual: your share (price less the act's fee, plus any booking fee), plus VAT. Or type another amount, or a percentage like 50%."
+                )}
+              </span>
+            </label>
           ) : (
             <label className="block">
               <span className="label">Deposit ({currency})</span>
@@ -564,7 +596,9 @@ export function ProposalEditor({
               />
             </dl>
             {totals.costMissing && <p className="mt-2 text-xs text-amber-800">Some lines have no act&apos;s fee yet, so what we make is a guess.</p>}
-            {depositMinor > totals.totalMinor && totals.totalMinor > 0 && <p className="mt-2 text-xs text-rose-700">The deposit is more than the total.</p>}
+            {!wedding && depositMinor > totals.totalMinor && totals.totalMinor > 0 && (
+              <p className="mt-2 text-xs text-rose-700">The deposit is more than the total.</p>
+            )}
           </div>
           <SubmitButton className="btn btn-primary w-full">Save proposal</SubmitButton>
         </aside>

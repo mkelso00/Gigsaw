@@ -27,7 +27,7 @@ import {
   publishProposal,
   sendProposal,
 } from "@/lib/proposal-server";
-import { parsePayOptions } from "@/lib/proposal-pay";
+import { balancePlan, parsePayOptions } from "@/lib/proposal-pay";
 import { canWithdraw, looksLikeProposalToken, parseAmount, parseProposalLines, proposalRef, proposalTotals } from "@/lib/proposals";
 import { localDateKey } from "@/lib/time";
 import { log } from "@/server/log";
@@ -90,10 +90,10 @@ export async function saveProposal(proposalId: string, _: FormState, form: FormD
     if (!title) throw new FormError("Give the proposal a name, like Hannah and Sam's wedding");
     const eventType = oneOf(str(form, "eventType"), EVENT_TYPES, "WEDDING");
     const bookingFeeMinor = parseAmount(str(form, "bookingFee"), q.currency, "booking fee") ?? 0;
-    // A wedding's couple choose how to pay the balance, and its deposit is always the business's share plus VAT
-    // (src/lib/proposal-pay.ts), so a typed deposit is only for anything else.
+    // A wedding's couple choose how to pay the balance, and its deposit is the business's share plus VAT unless
+    // staff type another (src/lib/proposal-pay.ts): blank (0) is the usual one.
     const payOptions = parsePayOptions(form.getAll("payOptions"), eventType);
-    const depositMinor = payOptions.length ? 0 : (parseAmount(str(form, "deposit"), q.currency, "deposit") ?? 0);
+    const depositMinor = parseAmount(str(form, "deposit"), q.currency, "deposit") ?? 0;
     const today = localDateKey(new Date(), q.timezone);
     const depositDue = str(form, "depositDue");
     if (depositDue && !isRealDate(depositDue)) throw new FormError("Check the deposit due date");
@@ -102,7 +102,10 @@ export async function saveProposal(proposalId: string, _: FormState, form: FormD
     if (validUntil && validUntil < today) throw new FormError("The valid-until date has already passed");
     // The contract type picked (empty: none). The wording in the Terms box is what the customer reads.
     const contractTemplateId = await ownContractTemplateId(user.agencyId, str(form, "contractTemplateId"));
-    const total = proposalTotals(lines, bookingFeeMinor).totalMinor;
+    // With ways to pay offered, the least the couple could pay in all (a cash balance has the least VAT).
+    const total = payOptions.length
+      ? Math.min(...payOptions.map((o) => balancePlan({ lines, bookingFeeMinor }, o).totalMinor))
+      : proposalTotals(lines, bookingFeeMinor).totalMinor;
     if (depositMinor > total) throw new FormError(`The deposit can't be more than the total (${formatMoney(total, q.currency)})`);
 
     await prisma.$transaction(async (tx) => {

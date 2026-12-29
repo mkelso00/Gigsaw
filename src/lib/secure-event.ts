@@ -3,7 +3,7 @@ import { queueCalendarSync } from "./calendar-sync/queue";
 import { onConfirmed } from "./confirmations";
 import { contractUrl } from "./contracts";
 import { prisma } from "./db";
-import { cashHow, eventTotals } from "./events";
+import { cashBalanceVat, cashHow, eventTotals } from "./events";
 import { messageFor } from "./message-templates";
 import { sendEmail } from "./messaging";
 import { formatMoney, paymentTotals } from "./money";
@@ -271,7 +271,8 @@ async function tellCoupleBooked(eventId: string, opts: { signed: boolean }) {
           ? `The balance of ${m(t.outstanding)} is due by ${dayOf(balanceDue)}, three months before your wedding. We'll send you a reminder.`
           : `The balance of ${m(t.outstanding)} is due now, as your wedding is less than three months away.`;
   // A balance paid in cash with no VAT (BALANCE_CASH): where to bring it.
-  const cash = e.payPlan === "BALANCE_CASH" && t.outstanding > 0 ? ` ${cashHow(e.agency.settings?.cashAddress)}.` : "";
+  const how = cashHow(e.agency.settings?.cashAddress, cashBalanceVat(e.bookings), m);
+  const cash = e.payPlan === "BALANCE_CASH" && t.outstanding > 0 ? ` ${how}.` : "";
   await sendEmail({
     kind: "EVENT",
     agencyId: e.agencyId,
@@ -303,10 +304,7 @@ async function tellCoupleBooked(eventId: string, opts: { signed: boolean }) {
         ["Paid so far", m(t.received)],
         ...(t.outstanding > 0 && !direct
           ? ([
-              [
-                "Balance",
-                `${m(t.outstanding)}, ${balanceDue > today ? `due by ${dayOf(balanceDue)}` : "due now"}${cash ? `\n${cashHow(e.agency.settings?.cashAddress)}` : ""}`,
-              ],
+              ["Balance", `${m(t.outstanding)}, ${balanceDue > today ? `due by ${dayOf(balanceDue)}` : "due now"}${cash ? `\n${how}` : ""}`],
               // A balance paid by transfer: where to send it, once the business's bank details are given.
               ...(!cash && bankTransferText(e.agency.settings)
                 ? ([["Pay the balance by bank transfer", bankTransferText(e.agency.settings, payReference(e.customer?.name, e.date))!]] as [string, string][])

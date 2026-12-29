@@ -331,7 +331,7 @@ function moneyRows(q: FullProposal, opts: { chosen?: boolean } = {}): [string, s
       ...plans.map(
         (p) =>
           [
-            balanceTitle(p.option, p.vatPct),
+            balanceTitle(p.option, p.vatPct, p.option === "CASH" ? p.balanceVatMinor : 0),
             `${m(p.balanceMinor)}${by}${p.option === "CASH" && address ? `\nDelivered to ${address}` : ""}\nTotal ${m(p.totalMinor)}`,
           ] as [string, string],
       ),
@@ -1055,7 +1055,10 @@ async function tellTeam(q: FullProposal, answer: "ACCEPTED" | "DECLINED") {
           ...(plan
             ? ([
                 ["Deposit", m(plan.depositMinor)],
-                ["Balance", `${m(plan.balanceMinor)} ${chosen === "CASH" ? "in cash, no VAT" : "by bank transfer, with VAT"}`],
+                [
+                  "Balance",
+                  `${m(plan.balanceMinor)} ${chosen === "CASH" ? (plan.balanceVatMinor ? `in cash, including ${m(plan.balanceVatMinor)} VAT` : "in cash, no VAT") : "by bank transfer, with VAT"}`,
+                ],
               ] as [string, string][])
             : []),
           ["We make", m(t.agencyMinor)],

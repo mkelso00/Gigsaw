@@ -128,3 +128,72 @@ test("a couple choose to pay the balance in cash, see what that costs, and sign"
   await expect(choice).toContainText("Cash balance (no VAT)");
   await expect(choice).toContainText("Their choice");
 });
+
+test("staff set a smaller wedding deposit, and the couple see the VAT moved into the cash balance", async ({ page, browser }) => {
+  // Tom's example: £1,600 price, acts £1,000, 20% VAT on the £600 share. The usual deposit is £720; this couple
+  // put down £50 plus VAT (£60), so the cash balance is £1,660, including the rest of the share's VAT (£110).
+  const { agencyId } = await seededAgency();
+  const act = await createAct(stamp("E2E Deposit Band"));
+  const name = stamp("E2E Couple Deposit");
+  const contact = await db().contact.create({ data: { agencyId, name, type: "CLIENT" } });
+  const token = randomBytes(24).toString("base64url");
+  const q = await db().quote.create({
+    data: {
+      agencyId,
+      number: `DEP-${Math.random()
+        .toString(36)
+        .replace(/[^a-z]/g, "")
+        .slice(0, 8)}`,
+      contactId: contact.id,
+      title: `${name}'s wedding`,
+      eventType: "WEDDING",
+      status: "DRAFT",
+      token,
+      tokenExpiresAt: new Date("2031-01-01T00:00:00Z"),
+      payOptions: ["CASH", "TRANSFER"],
+      lines: {
+        create: [
+          {
+            sort: 0,
+            artistId: act.id,
+            description: "Evening band",
+            date: someFutureDay(),
+            startTime: "19:00",
+            endTime: "23:00",
+            saleMinor: 160_000,
+            costMinor: 100_000,
+            vatPct: 20,
+          },
+        ],
+      },
+    },
+  });
+
+  await page.goto(`/quotes/${q.id}/edit`);
+  const save = page.getByRole("button", { name: "Save proposal" });
+  await hydrated(save);
+  const deposit = page.getByTestId("proposal-deposit");
+  await expect(deposit).toHaveAttribute("placeholder", "720.00");
+  // A percentage becomes that share of the total.
+  await deposit.fill("50%");
+  await deposit.blur();
+  await expect(deposit).toHaveValue("860.00");
+  await deposit.fill("60");
+  await expect(page.getByText(/the cash balance includes £110\.00 VAT/)).toBeVisible();
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${q.id}$`), { timeout: 15_000 });
+  expect((await db().quote.findUniqueOrThrow({ where: { id: q.id } })).depositMinor).toBe(6_000);
+
+  await db().quote.update({ where: { id: q.id }, data: { status: "SENT", sentAt: new Date() } });
+  const customer = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  try {
+    const c = await customer.newPage();
+    await c.goto(`/q/${token}`);
+    await expect(c.getByTestId("customer-deposit")).toHaveText("£60.00");
+    await expect(c.getByTestId("balance-CASH")).toHaveText("£1,660.00");
+    await expect(c.getByText(/It includes the rest of our fee and its VAT of £110\.00\./)).toBeVisible();
+    await expect(c.getByText("£1,720.00 in all, with the deposit.")).toBeVisible();
+  } finally {
+    await customer.close();
+  }
+});

@@ -1,7 +1,9 @@
 // How the couple pay for a wedding proposal. Everything is paid to the business, never to the band:
 //
 //   the deposit   the business's share (each line's price less the act's fee, plus any booking fee) plus VAT on
-//                 it. It secures the date, and it's the same whichever way they pay the balance.
+//                 it, unless staff set another amount (a smaller deposit, or 50%). It secures the date, and it's
+//                 the same whichever way they pay the balance. The total and VAT don't change with it: a smaller
+//                 one leaves the rest of the share and its VAT in the balance.
 //   the balance   the acts' fees, either
 //     CASH        in cash with no VAT, delivered to the business's address for cash payments (Settings), or
 //     TRANSFER    by bank transfer (or card) with VAT on it, like everything else.
@@ -50,8 +52,9 @@ export const BALANCE_OPTION_STAFF: Record<BalanceOption, { label: string; hint: 
 };
 
 /** What the couple read on each, e.g. "Bank transfer balance, plus 20% VAT". */
-export function balanceTitle(o: BalanceOption, vatPct: number | null) {
-  if (o === "CASH") return "Pay the balance in cash, no VAT";
+export function balanceTitle(o: BalanceOption, vatPct: number | null, cashVatMinor = 0) {
+  // A cash balance has no VAT on the musicians' fees; after a smaller deposit it carries the rest of the share's VAT.
+  if (o === "CASH") return cashVatMinor > 0 ? "Pay the balance in cash" : "Pay the balance in cash, no VAT";
   return vatPct === 0 ? "Pay the balance by bank transfer" : `Pay the balance by bank transfer, plus ${vatPct ? `${vatPct}% ` : ""}VAT`;
 }
 
@@ -92,11 +95,15 @@ export function pickOption(q: Offered, asked: string | null | undefined): Balanc
   return choices.find((p) => p === asked) ?? null;
 }
 
+/**
+ * depositMinor: on a wedding the couple choose on, 0 means the usual deposit (the share plus VAT); more than 0 is a
+ * deposit staff set instead (a smaller one, or 50%). Anything else: the proposal's deposit, as before.
+ */
 export type PayQuote = Offered & { depositMinor: number; bookingFeeMinor: number; lines: ProposalLineMoney[] };
 
 export type BalancePlan = {
   option: BalanceOption;
-  /** The deposit: the business's share plus VAT on it, due now. The same for both options. */
+  /** The deposit, due now: the business's share plus VAT on it, or the amount staff set. The same for both options. */
   depositMinor: number;
   /** The VAT in the deposit. */
   depositVatMinor: number;
@@ -112,6 +119,8 @@ export type BalancePlan = {
   lineDeposits: number[];
   /** The VAT rate, when every priced line has the same one (null when they differ). */
   vatPct: number | null;
+  /** The deposit staff set, in place of the share plus VAT. */
+  customDeposit: boolean;
 };
 
 /** Each line as the booking it becomes: VAT on the business's share only when the balance is paid in cash. */
@@ -124,16 +133,40 @@ function vatRateOf(lines: ProposalLineMoney[]) {
   return rates.length === 1 ? rates[0] : rates.length === 0 ? 0 : null;
 }
 
-/** What paying the balance one way asks of the couple, deposit included. */
-export function balancePlan(q: Pick<PayQuote, "bookingFeeMinor" | "lines">, option: BalanceOption): BalancePlan {
+/** Shares `amount` out across `weights` in proportion, in whole pence that add up to `amount`. */
+export function shareOut(amount: number, weights: number[]): number[] {
+  const sum = weights.reduce((t, w) => t + Math.max(0, w), 0);
+  if (sum <= 0) return weights.map((_, i) => (i === 0 ? amount : 0));
+  const parts = weights.map((w) => Math.floor((amount * Math.max(0, w)) / sum));
+  let left = amount - parts.reduce((t, x) => t + x, 0);
+  for (let i = 0; left > 0; i = (i + 1) % parts.length) if (weights[i] > 0) (parts[i]++, left--);
+  return parts;
+}
+
+/**
+ * What paying the balance one way asks of the couple, deposit included. The total and the VAT never change with
+ * the deposit: a deposit staff set smaller than the share plus VAT leaves the rest of the share, and its VAT, in the
+ * balance (so a cash balance then has some VAT in it); a bigger one takes part of the acts' fees too.
+ */
+export function balancePlan(q: Pick<PayQuote, "bookingFeeMinor" | "lines"> & { depositMinor?: number }, option: BalanceOption): BalancePlan {
   const deals = lineDeals(q.lines, q.bookingFeeMinor, option);
-  // The deposit is the share plus VAT on it whichever way the balance goes: worked out on the cash basis.
+  // The usual deposit is the share plus VAT on it whichever way the balance goes: worked out on the cash basis.
   const shares = lineDeals(q.lines, q.bookingFeeMinor, "CASH");
-  const lineDeposits = shares.map((s, i) => Math.min(Math.max(0, s.agencyMinor + s.vatMinor), deals[i].totalDueMinor));
-  const depositMinor = lineDeposits.reduce((t, x) => t + x, 0);
-  const depositVatMinor = shares.reduce((t, s) => t + s.vatMinor, 0);
+  const usual = shares.map((s, i) => Math.min(Math.max(0, s.agencyMinor + s.vatMinor), deals[i].totalDueMinor));
+  const usualMinor = usual.reduce((t, x) => t + x, 0);
+  const shareVatMinor = shares.reduce((t, s) => t + s.vatMinor, 0);
   const totalMinor = deals.reduce((t, d) => t + d.totalDueMinor, 0);
   const vatMinor = deals.reduce((t, d) => t + d.vatMinor, 0);
+  const custom = (q.depositMinor ?? 0) > 0;
+  const depositMinor = custom ? Math.min(q.depositMinor!, totalMinor) : usualMinor;
+  // The VAT in the deposit: the share's VAT in proportion to how much of the share plus VAT it covers, then, past
+  // that, the rest of the VAT in proportion to the rest of the total.
+  let depositVatMinor = shareVatMinor;
+  if (custom && depositMinor < usualMinor) depositVatMinor = Math.round((shareVatMinor * depositMinor) / usualMinor);
+  else if (custom && depositMinor > usualMinor && totalMinor > usualMinor)
+    depositVatMinor = Math.min(vatMinor, shareVatMinor + Math.round(((vatMinor - shareVatMinor) * (depositMinor - usualMinor)) / (totalMinor - usualMinor)));
+  // Each line's booking carries its part of a set deposit: shared out like the usual deposits (or the totals).
+  const lineDeposits = custom ? shareOut(depositMinor, usualMinor > 0 ? usual : deals.map((d) => d.totalDueMinor)) : usual;
   return {
     option,
     depositMinor,
@@ -144,6 +177,7 @@ export function balancePlan(q: Pick<PayQuote, "bookingFeeMinor" | "lines">, opti
     vatMinor,
     lineDeposits,
     vatPct: vatRateOf(q.lines),
+    customDeposit: custom,
   };
 }
 
@@ -152,7 +186,7 @@ export function balancePlans(q: PayQuote): BalancePlan[] {
   return payChoices(q).map((p) => balancePlan(q, p));
 }
 
-/** The deposit the couple are asked for: the share plus VAT on a wedding they choose on, else the proposal's own. */
+/** The deposit the couple are asked for: the share plus VAT (or the one staff set) on a wedding they choose on, else the proposal's own. */
 export function proposalDeposit(q: PayQuote): number {
   const choices = payChoices(q);
   return choices.length ? balancePlan(q, choices[0]).depositMinor : q.depositMinor;
@@ -192,7 +226,8 @@ export function payProblem(q: PayQuote): string | null {
 
 /** What the couple tick to say how they'll pay, with what's due now and the balance. */
 export function payPromise(p: BalancePlan, money: (x: number) => string) {
-  return `I'll pay the deposit of ${money(p.depositMinor)} now, and the balance of ${money(p.balanceMinor)} ${p.option === "CASH" ? "in cash, with no VAT" : "by bank transfer"}`;
+  const cash = p.balanceVatMinor > 0 ? `in cash, including VAT of ${money(p.balanceVatMinor)}` : "in cash, with no VAT";
+  return `I'll pay the deposit of ${money(p.depositMinor)} now, and the balance of ${money(p.balanceMinor)} ${p.option === "CASH" ? cash : "by bank transfer"}`;
 }
 
 /**

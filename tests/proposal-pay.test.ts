@@ -127,6 +127,47 @@ describe("how the couple pay a wedding proposal", () => {
   });
 });
 
+describe("a wedding deposit staff set instead of the share plus VAT", () => {
+  // Tom's example: £1,600 price, acts £1,000, so £600 share; 20% VAT on the share is £120, £1,720 in all.
+  const tom = wedding({ lines: [{ saleMinor: 160_000, costMinor: 100_000, vatPct: 20 }] });
+
+  it("leaves the total and VAT alone, and moves the rest of the share and its VAT into the balance", () => {
+    const p = balancePlan({ ...tom, depositMinor: 6_000 }, "CASH"); // £50 + £10 VAT
+    expect(p).toMatchObject({
+      depositMinor: 6_000,
+      depositVatMinor: 1_000,
+      balanceMinor: 166_000,
+      balanceVatMinor: 11_000,
+      totalMinor: 172_000,
+      vatMinor: 12_000,
+    });
+    expect(p.customDeposit).toBe(true);
+    expect(payPromise(p, m)).toBe("I'll pay the deposit of £60.00 now, and the balance of £1,660.00 in cash, including VAT of £110.00");
+    // The usual deposit is unchanged when none is set.
+    expect(balancePlan(tom, "CASH")).toMatchObject({ depositMinor: 72_000, balanceMinor: 100_000, balanceVatMinor: 0, customDeposit: false });
+  });
+
+  it("takes a bigger one (half) from the acts' fees too, with VAT shared fairly on a transfer", () => {
+    expect(balancePlan({ ...tom, depositMinor: 86_000 }, "CASH")).toMatchObject({
+      depositMinor: 86_000,
+      depositVatMinor: 12_000,
+      balanceMinor: 86_000,
+      balanceVatMinor: 0,
+    });
+    const t = balancePlan({ ...tom, depositMinor: 96_000 }, "TRANSFER"); // half of £1,920
+    expect([t.totalMinor, t.vatMinor, t.depositVatMinor + t.balanceVatMinor]).toEqual([192_000, 32_000, 32_000]);
+    expect(t.depositVatMinor).toBe(12_000 + Math.round((20_000 * (96_000 - 72_000)) / (192_000 - 72_000)));
+  });
+
+  it("never asks for more than the total, and shares a set deposit across the lines to the penny", () => {
+    expect(balancePlan({ ...tom, depositMinor: 999_999 }, "CASH").depositMinor).toBe(172_000);
+    const two = balancePlan(wedding({ lines: [band, { saleMinor: 50_000, costMinor: 30_000, vatPct: 20 }], depositMinor: 10_001 }), "CASH");
+    expect(two.lineDeposits.reduce((t, x) => t + x, 0)).toBe(10_001);
+    expect(two.lineDeposits[0]).toBeGreaterThan(two.lineDeposits[1]);
+    expect(proposalDeposit({ ...tom, depositMinor: 6_000 })).toBe(6_000);
+  });
+});
+
 describe("the opening message on proposals", () => {
   it("thanks them by business and occasion, or uses the business's own wording", async () => {
     const { proposalWelcomeText } = await import("@/lib/proposal-pay");
