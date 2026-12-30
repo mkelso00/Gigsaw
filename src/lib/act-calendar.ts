@@ -30,6 +30,8 @@ export function actFeedWhere(agencyId: string, actIds: string[], now = new Date(
     ...gigsForLogin(actIds, personId),
     setStart: { gte: new Date(now.getTime() - ACT_FEED_DAYS_BACK * 86_400_000) },
     status: { in: ACT_VISIBLE },
+    // Deleted (archived) gigs leave the act's calendar.
+    archivedAt: null,
   };
 }
 

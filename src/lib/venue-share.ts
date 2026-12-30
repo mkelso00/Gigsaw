@@ -46,14 +46,11 @@ export async function venueLineup(venue: { id: string; agencyId: string; timezon
   const tz = venue.timezone;
   const today = localDateKey(new Date(), tz);
   const until = addDaysToKey(today, weeks * 7);
-  const [bookings, slots] = await Promise.all([
+  const range = { gte: zonedToUtc(today, "00:00", tz), lt: zonedToUtc(until, "00:00", tz) };
+  const [bookings, slots, removed] = await Promise.all([
     prisma.booking.findMany({
-      where: {
-        agencyId: venue.agencyId,
-        venueId: venue.id,
-        status: { in: SHOWN_STATUSES },
-        arriveBy: { gte: zonedToUtc(today, "00:00", tz), lt: zonedToUtc(until, "00:00", tz) },
-      },
+      // Deleted (archived) gigs never show: they're gone as far as anyone outside the office is concerned.
+      where: { agencyId: venue.agencyId, venueId: venue.id, archivedAt: null, status: { in: SHOWN_STATUSES }, arriveBy: range },
       select: {
         id: true,
         status: true,
@@ -71,11 +68,17 @@ export async function venueLineup(venue: { id: string; agencyId: string; timezon
       where: { venueId: venue.id, agencyId: venue.agencyId, active: true },
       select: { id: true, weekday: true, startTime: true, endTime: true, label: true, startsOn: true, endsOn: true },
     }),
+    // A weekly slot's gig that was deleted: that night was taken off on purpose, so the slot doesn't show as
+    // "to be confirmed" on it either.
+    prisma.booking.findMany({
+      where: { agencyId: venue.agencyId, venueId: venue.id, archivedAt: { not: null }, slotId: { not: null }, arriveBy: range },
+      select: { slotId: true, arriveBy: true },
+    }),
   ]);
 
   const days = new Map<string, LineupEntry[]>();
   const add = (key: string, e: LineupEntry) => days.set(key, [...(days.get(key) ?? []), e]);
-  const filled = new Set<string>();
+  const filled = new Set<string>(removed.map((b) => `${b.slotId}|${localDateKey(b.arriveBy, tz)}`));
   for (const b of bookings) {
     const key = localDateKey(b.arriveBy, tz);
     if (b.slotId) filled.add(`${b.slotId}|${key}`);
