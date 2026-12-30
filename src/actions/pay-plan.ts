@@ -6,8 +6,9 @@ import { revalidatePath } from "next/cache";
 import { syncActInvoicePaid } from "@/lib/act-invoices";
 import { requireStaff } from "@/lib/auth";
 import { logActivity, prisma } from "@/lib/db";
-import { FormError, handleForm, str, type FormState } from "@/lib/forms";
-import { formatMoney } from "@/lib/money";
+import { planAgreedPrice } from "@/lib/agreed-price";
+import { FormError, confirmed, handleForm, str, type FormState } from "@/lib/forms";
+import { formatMoney, toMinor } from "@/lib/money";
 import { DIRECT_NOTE, directSplit, isDirectPlan, isPayPlan, PAY_PLAN_LABELS, vatOnShareFor } from "@/lib/pay-plan";
 
 // A wedding or event's "How the couple pays" (src/lib/pay-plan.ts), and marking an act's part paid
@@ -61,5 +62,67 @@ export async function markPaidDirect(bookingId: string, _: FormState): Promise<F
     revalidatePath(`/events/${b.event.id}`);
     revalidatePath(`/bookings/${b.id}`);
     return { ok: `Marked ${formatMoney(left, b.currency)} paid to ${b.artist?.name ?? "the act"}.` };
+  });
+}
+
+/**
+ * Keep the agreed price (VAT included): the couple pay exactly the total typed, VAT included. The acts' fees stay;
+ * each booking's price is set so the VAT comes out of the business's share (src/lib/agreed-price.ts). Asks first,
+ * showing the new total, VAT and share.
+ */
+export async function keepAgreedPrice(eventId: string, _: FormState, form: FormData): Promise<FormState> {
+  const user = await requireStaff();
+  return handleForm(async () => {
+    const e = await prisma.event.findFirst({
+      where: { id: eventId, agencyId: user.agencyId },
+      select: {
+        id: true,
+        bookings: {
+          select: {
+            id: true,
+            status: true,
+            currency: true,
+            feeMinor: true,
+            dealType: true,
+            artistFeeMinor: true,
+            commissionPct: true,
+            bookingFeeMinor: true,
+            vatPct: true,
+            vatOnShare: true,
+            reference: true,
+          },
+        },
+      },
+    });
+    if (!e) throw new FormError("Not found");
+    const currency = e.bookings.find((b) => b.status !== "CANCELLED")?.currency ?? "GBP";
+    let agreed: number;
+    try {
+      agreed = toMinor(str(form, "agreedTotal"), currency);
+    } catch {
+      throw new FormError("Check the agreed total");
+    }
+    const plan = planAgreedPrice(e.bookings, agreed, currency);
+    if ("error" in plan) throw new FormError(plan.error);
+    const m = (x: number) => formatMoney(x, currency);
+    if (plan.totalMinor === plan.beforeMinor) return { ok: `It's already ${m(plan.totalMinor)} with VAT.` };
+    if (!confirmed(form)) {
+      return {
+        confirm: {
+          title: `Keep the price at ${m(plan.totalMinor)}, VAT included?`,
+          items: [
+            `The couple pay ${m(plan.totalMinor)} in all (was ${m(plan.beforeMinor)}).`,
+            `The acts' fees stay at ${m(plan.actsMinor)}.`,
+            `VAT ${m(plan.vatMinor)}, out of our share: we make ${m(plan.shareMinor)} (was ${m(plan.shareBeforeMinor)}).`,
+          ],
+          button: "Keep this price",
+        },
+      };
+    }
+    await prisma.$transaction(plan.gigs.map((g) => prisma.booking.update({ where: { id: g.id, agencyId: user.agencyId }, data: { feeMinor: g.feeMinor } })));
+    await logActivity(user, "EVENT", e.id, "kept the agreed price, VAT included", `${m(plan.beforeMinor)} to ${m(plan.totalMinor)}`);
+    revalidatePath(`/events/${e.id}`);
+    for (const g of plan.gigs) revalidatePath(`/bookings/${g.id}`);
+    return { ok: `Done: the couple pay ${m(plan.totalMinor)} in all, VAT included. We make ${m(plan.shareMinor)}.` };
   });
 }

@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { markPaidDirect, setPayPlan } from "@/actions/pay-plan";
+import { keepAgreedPrice, markPaidDirect, setPayPlan } from "@/actions/pay-plan";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { actName } from "@/lib/constants";
-import type { FullEvent } from "@/lib/events";
+import { eventTotals, type FullEvent } from "@/lib/events";
 import { formatMoney } from "@/lib/money";
 import { directSplit, directTotals, isDirectPlan, PAY_PLAN_HINTS, PAY_PLAN_LABELS, PAY_PLANS, type PayPlan } from "@/lib/pay-plan";
 
@@ -38,6 +38,26 @@ export function PayPlanSection({ event: e, payees }: { event: FullEvent; payees:
           Save
         </SubmitButton>
       </ActionForm>
+
+      {live.length > 0 && (
+        <div className="mt-5 border-t border-ink-100 pt-4" data-testid="agreed-price">
+          <ActionForm action={keepAgreedPrice.bind(null, e.id)}>
+            <label htmlFor="agreed-total" className="block text-sm font-medium">
+              Keep the agreed price (VAT included)
+            </label>
+            <span className="block text-xs text-ink-500">
+              The total you promised the couple. The acts&apos; fees stay the same, and the VAT comes out of your share instead of on top. Now{" "}
+              {m(eventTotals(live).total)}.
+            </span>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input id="agreed-total" name="agreedTotal" inputMode="decimal" placeholder="0.00" className="input w-36" required />
+              <SubmitButton className="btn btn-sm" pendingText="Working it out…">
+                Keep this price
+              </SubmitButton>
+            </div>
+          </ActionForm>
+        </div>
+      )}
 
       {isDirectPlan(plan) && live.length > 0 && (
         <div className="mt-5 border-t border-ink-100 pt-4">
